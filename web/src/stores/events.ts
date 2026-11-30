@@ -9,6 +9,7 @@
 // 本模块 import 时没有副作用；connect() 才会创建 EventSource。
 import { signal } from "@preact/signals";
 import { systemNotify } from "../lib/desktop";
+import { notifyDone, requestAttention } from "./attention";
 import { eventSessionId, isCoveredBySnapshot, sessionEventSkips } from "../lib/seq";
 import type { ServerEvent } from "../lib/types";
 import { replace } from "../router";
@@ -65,9 +66,12 @@ export function handleEvent(ev: ServerEvent): void {
 
   const sid = ev.session_id || ev.approval?.session_id;
   const mine = (id: string | undefined) => sessions.value.some((s) => s.id === id);   // 只对自己列表里的会话弹系统通知
-  if (ev.type === "approval" && ev.approval && mine(sid)) systemNotify("需要确认：" + ev.approval.summary);
+  if (ev.type === "approval" && ev.approval && mine(sid)) { systemNotify("需要确认：" + ev.approval.summary); requestAttention(); }
   const qsid = ev.question?.session_id;
-  if (ev.type === "question" && ev.question && mine(qsid)) systemNotify("Claude 想问你：" + ev.question.questions[0].question);
+  if (ev.type === "question" && ev.question && mine(qsid)) { systemNotify("Claude 想问你：" + ev.question.questions[0].question); requestAttention(); }
+  if (ev.type === "message" && ev.message && (ev.message.role === "assistant" || ev.message.role === "error") && mine(sid)) {
+    notifyDone(sid as string, ev.message.role);
+  }
 
   // 提问事件先于“是不是当前会话”的检查处理：它自己比较 session_id
   if (ev.type === "question") {

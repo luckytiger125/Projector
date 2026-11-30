@@ -9,7 +9,7 @@ import { current, currentSess, isMine, links, messages, questions, renameSession
 import { workDir } from "../../stores/composer";
 import { conn } from "../../stores/events";
 import { showFiles } from "../../stores/files";
-import { syncBack } from "../files/local";
+import { syncBack, uploading } from "../files/local";
 import { sessionSectionName } from "../../stores/sessions";
 import { confirmBox, paletteOpen, promptBox, toast } from "../../stores/ui";
 import { isMac } from "../../lib/desktop";
@@ -41,7 +41,10 @@ function ChatHead() {
       <div class="in">
         <div class="ttl">
           <div class="kicker"><span>记录</span></div>
-          <h2 title="双击重命名" onDblClick={rename}>{s ? s.title : "新会话"}</h2>
+          <h2 title={mine && id ? "双击重命名" : undefined} onDblClick={rename}>
+            {s ? s.title : "新会话"}
+            {mine && id && <button class="icon-btn ttl-edit" type="button" title="重命名会话" aria-label="重命名会话" onClick={rename}><Icon name="edit" size={15} /></button>}
+          </h2>
         </div>
         <div class="tools">
           <button class="btn ghost sm" disabled={!id} onClick={() => id && navigate(`/s/${id}/steps`)}><Icon name="steps" size={14} />步骤记录</button>
@@ -78,19 +81,23 @@ function Banners() {
   const s = currentSess.value;
   const mine = isMine.value;
   const ls = links.value;
+  const ups = uploading.value;
   return (
     <>
       {s && s.source === "voice" && <div class="banner view"><Icon name="eye" size={16} />这是语音功能留下的历史记录，只能查看，不能继续对话。要接着聊请新建会话。</div>}
       {!mine && s && <div class="banner view"><Icon name="eye" size={16} />你在查看 <b>{s.owner}</b> 的会话，只能看。待确认的操作可以代为处理。</div>}
-      {ls.length > 0 && s && (
+      {(ls.length > 0 || ups.length > 0) && s && (
         <div class="banner links">
-          <Icon name="laptop" size={15} /><span>本机文件</span>
+          <Icon name="laptop" size={15} /><span class="lk-h">本机文件</span>
           {ls.map((l: any) => (
             <span key={l.id} class="lk">
               <span class="chip ref" title={l.abs} onClick={() => showFiles(l.path as string)}><Icon name="folder" size={12} /><span>{l.name}</span></span>
-              {mine && <button class="btn sm" onClick={() => void syncBack(l.id)}><Icon name="sync" size={13} />查看改动 / 同步回本机</button>}
+              {mine && (ls.length === 1
+                ? <button class="btn sm" onClick={() => void syncBack(l.id)}><Icon name="sync" size={13} />查看改动 / 同步回本机</button>
+                : <button class="icon-btn lk-sync" title={`查看「${l.name}」的改动 / 同步回本机`} aria-label={`查看「${l.name}」的改动 / 同步回本机`} onClick={() => void syncBack(l.id)}><Icon name="sync" size={13} /></button>)}
             </span>
           ))}
+          {ups.map((u) => <span key={u.id} class="lk-up" role="status"><span class="dot run" />{u.text}</span>)}
         </div>
       )}
     </>

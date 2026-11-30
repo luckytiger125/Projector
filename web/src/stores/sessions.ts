@@ -1,11 +1,14 @@
 // 会话列表和分区。当前打开的会话在 chat.ts；这里不依赖 chat.ts（chat.ts 依赖这里）。
 import { computed, signal } from "@preact/signals";
-import { api, apiPages } from "../lib/api";
+import { api, apiPages, post } from "../lib/api";
 import type { Section, Session } from "../lib/types";
 import { mainRoute } from "../router";
 import { me } from "./auth";
 
 export const sessions = signal<Session[]>([]);
+/** 个人分组（每个人自己整理会话用，和全队共用的分区不同） */
+export interface UserGroup { id: number; name: string; sort: number; collapsed: boolean; session_count?: number }
+export const userGroups = signal<UserGroup[]>([]);
 export const sections = signal<Section[]>([]);
 /** null=全部，0=未分类，其他=分区 id */
 export const currentSection = signal<number | null>(null);
@@ -98,9 +101,52 @@ export function removeFromList(id: string): void {
   sessions.value = sessions.value.filter((s) => s.id !== id);
 }
 
-// ---------- 分组（今天 / 昨天 / 7 天内 / 更早） ----------
+// ---------- 个人分组 ----------
 
-export interface SessionGroup { name: string; items: Session[] }
+export async function loadGroups(): Promise<void> {
+  userGroups.value = await api<UserGroup[]>("/api/session-groups").catch(() => [] as UserGroup[]);
+}
+
+export async function createGroup(name: string): Promise<UserGroup> {
+  const g = await post("/api/session-groups", { name });
+  userGroups.value = [...userGroups.value, g];
+  return g;
+}
+
+export async function renameGroup(id: number, name: string): Promise<void> {
+  const g = await post("/api/session-groups/" + id, { name }, "PATCH");
+  userGroups.value = userGroups.value.map((x) => (x.id === id ? { ...x, name: g.name } : x));
+}
+
+/** 折叠 / 展开：先改界面，记到服务端（失败不提示，下次刷新以服务端为准） */
+export function toggleGroup(id: number): void {
+  const g = userGroups.value.find((x) => x.id === id);
+  if (!g) return;
+  userGroups.value = userGroups.value.map((x) => (x.id === id ? { ...x, collapsed: !x.collapsed } : x));
+  void post("/api/session-groups/" + id, { collapsed: !g.collapsed }, "PATCH").catch(() => {});
+}
+
+/** 删分组：会话回到未分组（会话的更新由随后的 session 事件带回来，这里先改本地列表免得闪一下） */
+export async function deleteGroup(id: number): Promise<void> {
+  await api("/api/session-groups/" + id, { method: "DELETE" });
+  userGroups.value = userGroups.value.filter((x) => x.id !== id);
+  sessions.value = sessions.value.map((s) => (s.group_id === id ? { ...s, group_id: null } : s));
+}
+
+/** 把会话移进分组；gid = 0 移出分组 */
+export async function moveToGroup(sid: string, gid: number): Promise<void> {
+  const s = await post("/api/sessions/" + sid, { group_id: gid }, "PATCH");
+  sessions.value = sessions.value.map((x) => (x.id === sid ? { ...x, group_id: s.group_id ?? null } : x));
+}
+
+export async function renameSessionById(sid: string, title: string): Promise<void> {
+  const s = await post("/api/sessions/" + sid, { title }, "PATCH");
+  sessions.value = sessions.value.map((x) => (x.id === sid ? { ...x, title: s.title } : x));
+}
+
+// ---------- 分组（个人分组在前，其余按今天 / 昨天 / 7 天内 / 更早） ----------
+
+export interface SessionGroup { name: string; items: Session[]; /** 个人分组才有 */ group?: UserGroup }
 
 /** 纯函数：把会话按更新时间分组。now 可注入。先匹配到的组优先，一个会话只出现一次 */
 export function groupSessions(list: Session[], now: Date = new Date()): SessionGroup[] {
@@ -128,7 +174,20 @@ export const filtered = computed(() => {
   return sessions.value.filter((s) => sectionMatch(s.section_id) && (!q || s.title.toLowerCase().includes(q)));
 });
 
-export const groups = computed(() => groupSessions(filtered.value));
+/** 纯函数：个人分组在前（按分组顺序，空分组也显示，搜索时除外），没分组的会话再按时间分组 */
+export function groupWithUser(list: Session[], ugs: UserGroup[], searching = false, now: Date = new Date()): SessionGroup[] {
+  const known = new Set(ugs.map((g) => g.id));
+  const mine: SessionGroup[] = [];
+  for (const g of ugs) {
+    const items = list.filter((s) => s.group_id === g.id);
+    if (searching && !items.length) continue;
+    mine.push({ name: g.name, items, group: g });
+  }
+  const rest = list.filter((s) => !s.group_id || !known.has(s.group_id));
+  return [...mine, ...groupSessions(rest, now)];
+}
+
+export const groups = computed(() => groupWithUser(filtered.value, userGroups.value, !!query.value.trim()));
 
 /** 当前分区里今天有更新的会话数（左栏计数） */
 export const todayCount = computed(() => {
@@ -138,6 +197,7 @@ export const todayCount = computed(() => {
 
 export function resetSessions(): void {
   sessions.value = [];
+  userGroups.value = [];
   sections.value = [];
   currentSection.value = null;
 }

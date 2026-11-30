@@ -67,6 +67,7 @@ body { font: var(--t-14)/var(--lh-body) var(--f-sans); -webkit-font-smoothing: a
 .px .dot.run { background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: pulse 1.8s infinite; }
 .px .dot.wait { background: var(--vermilion); }
 .px .dot.queue { background: var(--warn); }
+.px .dot.fresh { background: var(--navy); box-shadow: 0 0 0 2px var(--navy-soft); }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(46,107,94,.45); } 100% { box-shadow: 0 0 0 7px rgba(46,107,94,0); } }
 .px .field { display: block; }
 .px .field > span { display: block; font-size: var(--t-12); color: var(--ink-3); letter-spacing: .08em; margin-bottom: var(--s-1); }

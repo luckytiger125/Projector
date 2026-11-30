@@ -203,19 +203,21 @@ async def skill_list() -> str:
         return f"出错了：{e}"
     if not data["skills"]:
         return "这个用户还没有分配到任何技能。"
-    return "\n".join(f"- {s['name']}（v{s['version']}）：{s['description']}" for s in data["skills"])
+    def label(s):
+        return f"{s['title']}（调用名 {s['name']}）" if s.get("title") and s["title"] != s["name"] else s["name"]
+    return "\n".join(f"- {label(s)} v{s['version']}：{s['description']}" for s in data["skills"])
 
 
 @mcp.tool()
 async def skill_checkout(name: str = "") -> str:
-    """把团队技能库里某个技能的当前版本复制到本会话的工作区，供你修改。
+    """把团队技能库里某个技能的当前版本复制到本会话的工作区，供你修改。name 用 skill_list 里的调用名。
     name 留空时只返回“技能草稿”文件夹的路径，用来新建技能：在里面建一个以技能名命名的文件夹，写好 SKILL.md。
     修改完调用 skill_submit 提交。"""
     try:
         if not name:
             d = await _post("/api/internal/skills/draft-dir", {})
-            return (f"技能草稿文件夹：{d['path']}\n新建技能：在里面建一个文件夹（名字用小写英文和短横线），"
-                    "写一个 SKILL.md，开头用 --- 包住 name 和 description 两行，然后调用 skill_submit。")
+            return (f"技能草稿文件夹：{d['path']}\n新建技能：在里面建一个文件夹，"
+                    "写一个 SKILL.md，开头用 --- 包住 name 和 description 两行（name 可以直接用中文技能名），然后调用 skill_submit。")
         d = await _post("/api/internal/skills/checkout", {"name": name})
     except Exception as e:
         return f"出错了：{e}"
@@ -237,8 +239,8 @@ async def skill_submit(path: str, changelog: str) -> str:
         ch = d.get("changes") or {}
         summary = "，".join(f"{k} {len(v)} 个" for k, v in (("新增", ch.get("added", [])), ("修改", ch.get("modified", [])),
                                                             ("删除", ch.get("removed", []))) if v) or "文件内容没有变化"
-        return f"已提交技能 {d['name']} 的新版本（当前是 v{d['updates_version']}，{summary}），等管理员审核通过后生效。"
-    return f"已提交新技能 {d['name']}，等管理员审核通过并分配后才能使用。"
+        return f"已提交技能 {d.get('title') or d['name']} 的新版本（当前是 v{d['updates_version']}，{summary}），等管理员审核通过后生效。"
+    return f"已提交新技能 {d.get('title') or d['name']}，等管理员审核通过并分配后才能使用。"
 
 
 if __name__ == "__main__":

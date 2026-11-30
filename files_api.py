@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -22,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+import versions
 from store import (BASE, DATA, FILE_ROOT, TRASH, TRASH_DAYS, WS_ROOT, current_user, db, get_user, is_admin, jdump,
                    log_file_op, require_admin, safe_name, session_for, session_workspace, user_ws_dir, ws_owner)
 
@@ -589,8 +591,16 @@ def workspace_usage(_: dict = Depends(require_admin)):
 
 # ---------- 工作区：同事本机的文件上传到这里，处理完再同步回去 ----------
 
+_links_lock = threading.Lock()
+
+
 class NewLink(BaseModel):
     name: str
+    reuse: bool = False   # 同一个会话里已经有同名的上传文件夹就接着往里放（多次上传不再一次多一个文件夹）
+
+
+class SnapshotBody(BaseModel):
+    paths: list[str] | None = None   # 只记下这些文件（刚上传的）；不传就整个文件夹重新记
 
 
 def _link(sess: dict, lid: str) -> tuple[dict, Path]:
@@ -624,13 +634,19 @@ def links_create(sid: str, body: NewLink, user: dict = Depends(current_user)):
     sess = session_for(sid, user)
     _owner_only(sess, user)
     base = safe_name(body.name) or "上传"
-    ws, name, n = session_workspace(sess), base, 2
-    while (ws / name).exists():
-        name, n = f"{base}-{n}", n + 1
-    (ws / name).mkdir()
-    lid = uuid.uuid4().hex[:10]
-    db("INSERT INTO links (id, session_id, user_id, name, created, manifest) VALUES (?,?,?,?,?,?)",
-       (lid, sid, user["id"], name, time.time(), "{}"))
+    # 加锁：同时来的几次上传（连着拖两批文件）要么共用一个文件夹，要么各自拿到不重名的，不能撞上
+    with _links_lock:
+        if body.reuse:
+            row = db("SELECT * FROM links WHERE session_id=? AND name=? ORDER BY created LIMIT 1", (sid, base), one=True)
+            if row and (session_workspace(sess) / row["name"]).is_dir():
+                return link_view(row, sess, user)
+        ws, name, n = session_workspace(sess), base, 2
+        while (ws / name).exists():
+            name, n = f"{base}-{n}", n + 1
+        (ws / name).mkdir()
+        lid = uuid.uuid4().hex[:10]
+        db("INSERT INTO links (id, session_id, user_id, name, created, manifest) VALUES (?,?,?,?,?,?)",
+           (lid, sid, user["id"], name, time.time(), "{}"))
     return link_view(db("SELECT * FROM links WHERE id=?", (lid,), one=True), sess, user)
 
 
@@ -648,7 +664,7 @@ async def links_upload(sid: str, lid: str, path: str, request: Request, user: di
     except OSError as e:
         tmp.unlink(missing_ok=True)
         raise _busy(e)
-    return {"ok": True, "size": size}
+    return {"ok": True, "size": size, "rel": dest.relative_to(root.resolve()).as_posix()}
 
 
 def _sha1(p: Path) -> str:
@@ -661,7 +677,9 @@ def _sha1(p: Path) -> str:
 
 def _scan(root: Path) -> dict:
     out = {}
-    for dirpath, _, files in os.walk(root):
+    for dirpath, dirnames, files in os.walk(root):
+        # 系统自动存的“历史版本”不同步回本机（本机只要最新的成果文件）
+        dirnames[:] = [d for d in dirnames if d != versions.ARCHIVE_DIR]
         for name in files:
             if name.endswith(".uploading"):
                 continue
@@ -672,11 +690,21 @@ def _scan(root: Path) -> dict:
 
 
 @router.post("/api/sessions/{sid}/links/{lid}/snapshot")
-def links_snapshot(sid: str, lid: str, user: dict = Depends(current_user)):
-    """记下现在的文件状态，之后用来对比 Claude 改了哪些。上传完、同步回本机后各调一次。"""
+def links_snapshot(sid: str, lid: str, body: SnapshotBody | None = None, user: dict = Depends(current_user)):
+    """记下现在的文件状态，之后用来对比 Claude 改了哪些。上传完、同步回本机后各调一次。
+    往已有的文件夹里再上传时只传 paths（刚上传的那几个）：Claude 之前改过的文件不能被当成“原样”，否则就同步不回去了。"""
     sess = session_for(sid, user)
     _owner_only(sess, user)
-    _, root = _link(sess, lid)
+    row, root = _link(sess, lid)
+    if body and body.paths is not None:
+        manifest = json.loads(row["manifest"] or "{}")
+        now = _scan(root)
+        for rel in body.paths:
+            rel = rel.replace("\\", "/").strip("/")
+            if rel in now:
+                manifest[rel] = now[rel] + [_sha1(root / rel)]
+        db("UPDATE links SET manifest=? WHERE id=?", (jdump(manifest), lid))
+        return {"files": len(manifest)}
     manifest = {rel: v + [_sha1(root / rel)] for rel, v in _scan(root).items()}
     db("UPDATE links SET manifest=? WHERE id=?", (jdump(manifest), lid))
     return {"files": len(manifest)}

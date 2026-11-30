@@ -12,14 +12,14 @@ import { toast } from "./ui";
 
 // ---------- 类型 ----------
 export interface Submission {
-  id: string; name: string; description: string; status: "pending" | "approved" | "rejected" | string;
+  id: string; name: string; title?: string | null; description: string; status: "pending" | "approved" | "rejected" | string;
   submitted_by: number; created: number; changelog?: string; note?: string; submitter?: string; current_version?: number | null;
 }
 export interface SkillVersion {
   version: number; created: number; changelog?: string; submitter?: string; submitter_avatar?: string; approver?: string;
 }
 export interface SkillDetail {
-  skill: { name: string; description: string; version: number };
+  skill: { name: string; title?: string | null; description: string; version: number };
   versions: SkillVersion[];
   pending: Array<{ id: string; changelog?: string; created: number; submitter?: string }>;
 }
@@ -74,7 +74,7 @@ export async function loadVersionFiles(name: string, v: number): Promise<{ files
 
 // ---------- 提交 ----------
 /** 上传技能文件（zip 或文件夹）并提交审核；changelog 是更新说明。upload 拿到提交 id 去上传 */
-export async function submitSkill(upload: (id: string) => Promise<unknown>, changelog: string): Promise<{ name: string }> {
+export async function submitSkill(upload: (id: string) => Promise<unknown>, changelog: string): Promise<{ name: string; title?: string | null }> {
   const sub = await post("/api/skills/submissions");
   try {
     await upload(sub.id);

@@ -5,6 +5,7 @@
 .px .sk-h svg { align-self: center; color: var(--ink-3); }
 .px .sk-hint { font: 400 var(--t-12) var(--f-sans); letter-spacing: 0; color: var(--ink-3); }
 .px .vtag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; font: 600 11px var(--f-mono); border-radius: var(--r-1); background: var(--navy); color: var(--on-navy); flex: none; }
+.px .sk-id { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: var(--s-1); font: 500 11px var(--f-mono); color: var(--ink-3); border: 1px solid var(--hair-strong); border-radius: var(--r-1); vertical-align: middle; }
 .px .sk-sep { color: var(--ink-4); }
 
 /* 列表 */

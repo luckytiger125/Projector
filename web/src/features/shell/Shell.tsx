@@ -11,11 +11,15 @@ import { back, mainRoute, navigate, route } from "../../router";
 import { isAdmin, logout, me } from "../../stores/auth";
 import { current, deleteSession } from "../../stores/chat";
 import { resetComposer } from "../../stores/composer";
+import { freshIds } from "../../stores/attention";
 import { lastKbPath, kbCount } from "../../stores/kb";
 import {
-  currentSection, groups, query, sections, selectSection, sectionName, todayCount,
+  createGroup, currentSection, deleteGroup, groups, moveToGroup, query, renameGroup, renameSessionById, sections, selectSection,
+  sectionName, todayCount, toggleGroup, userGroups,
 } from "../../stores/sessions";
-import { THEMES, confirmBox, cycleTheme, paletteOpen, theme, toast } from "../../stores/ui";
+import type { SessionGroup } from "../../stores/sessions";
+import type { ComponentChildren } from "preact";
+import { THEMES, confirmBox, cycleTheme, paletteOpen, promptBox, theme, toast } from "../../stores/ui";
 import { loc } from "../../router";
 
 
@@ -82,21 +86,124 @@ function dotOf(s: Session): string {
   return "";
 }
 
+const err = (e: unknown) => toast((e as Error).message, "err");
+
+export async function askRenameSession(s: Session): Promise<void> {
+  const t = await promptBox({ title: "重命名会话", message: "给这个会话起个好找的名字", value: s.title, placeholder: "比如：九月供应商对账" });
+  if (t && t.trim() && t.trim() !== s.title) await renameSessionById(String(s.id), t.trim()).catch(err);
+}
+
+export async function askNewGroup(moveSid?: string): Promise<void> {
+  const n = await promptBox({ title: "新建分组", message: "分组只有你自己看得到，用来整理会话。", placeholder: "比如：客户 A、月度报表", ok: "新建" });
+  if (!n || !n.trim()) return;
+  try {
+    const g = await createGroup(n.trim());
+    if (moveSid) await moveToGroup(moveSid, g.id);
+    toast(moveSid ? `已移到「${g.name}」` : `已新建分组「${g.name}」`, "ok");
+  } catch (e) { err(e); }
+}
+
+/** 会话行的“更多”菜单：重命名、移到分组、删除 */
+function RowMenu({ s, close }: { s: Session; close: () => void }) {
+  const go = (fn: () => unknown) => (e: Event) => { e.stopPropagation(); close(); void fn(); };
+  const del = async () => {
+    if (!(await confirmBox({ title: "删除", message: "删除这个会话、聊天记录和上传到工作区的文件？", ok: "删除", danger: true }))) return;
+    deleteSession(s.id).catch(err);
+  };
+  const ugs = userGroups.value;
+  return (
+    <div class="row-menu" onClick={(e) => e.stopPropagation()}>
+      <button onClick={go(() => askRenameSession(s))}><Icon name="edit" size={15} />重命名</button>
+      <div class="rm-h">移到分组</div>
+      {ugs.map((g) => (
+        <button key={g.id} class={s.group_id === g.id ? "on" : ""} disabled={s.group_id === g.id}
+          onClick={go(() => moveToGroup(String(s.id), g.id).then(() => toast(`已移到「${g.name}」`, "ok"), err))}>
+          <Icon name="folder" size={15} /><span>{g.name}</span>{s.group_id === g.id ? <Icon name="check" size={14} /> : null}
+        </button>
+      ))}
+      <button onClick={go(() => askNewGroup(String(s.id)))}><Icon name="plus" size={15} />新建分组…</button>
+      {s.group_id ? <button onClick={go(() => moveToGroup(String(s.id), 0).catch(err))}><Icon name="x" size={15} />移出分组</button> : null}
+      <hr />
+      <button class="danger" onClick={go(del)}><Icon name="trash" size={15} />删除</button>
+    </div>
+  );
+}
+
 function SessRow({ s }: { s: Session }) {
   const [label] = sessStatus(s);
-  const del = async (e: Event) => {
-    e.stopPropagation();
-    if (!(await confirmBox({ title: "删除", message: "删除这个会话、聊天记录和上传到工作区的文件？", ok: "删除", danger: true }))) return;
-    deleteSession(s.id).catch((err) => toast(err.message, "err"));
-  };
+  const [menu, setMenu] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useOutsideClick(menu, (t) => !!ref.current?.contains(t), () => setMenu(false));
+  const mine = s.user_id === me.value?.id;
+  const fresh = freshIds.value.has(s.id);
   return (
-    <div class={"row" + (s.id === current.value ? " on" : "") + (s.pending ? " unread" : "")} title={`${s.title}（${label}）`}
-      onClick={() => navigate("/s/" + s.id)}>
-      <span class={"dot " + dotOf(s)} aria-label={label} />
+    <div ref={ref} class={"row" + (s.id === current.value ? " on" : "") + (s.pending ? " unread" : "") + (fresh ? " fresh unread" : "") + (menu ? " menu-open" : "")}
+      title={`${s.title}（${fresh ? "有新结果，还没看" : label}）`} draggable={mine}
+      onDragStart={(e) => { e.dataTransfer?.setData("text/x-projector-session", String(s.id)); if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"; }}
+      onClick={() => navigate("/s/" + s.id)} onDblClick={(e) => { e.stopPropagation(); if (mine) void askRenameSession(s); }}>
+      <span class={"dot " + (fresh ? "fresh" : dotOf(s))} aria-label={fresh ? "有新结果" : label} />
       <span class="t">{s.title}</span>
       <span class="tm">{hm(s.updated)}</span>
-      <span class="acts"><button class="icon-btn" title="删除" aria-label="删除" onClick={del}><Icon name="trash" size={14} /></button></span>
+      {mine && (
+        <span class="acts">
+          <button class="icon-btn" title="更多：重命名、移到分组、删除" aria-label="更多" aria-expanded={menu}
+            onClick={(e) => { e.stopPropagation(); setMenu(!menu); }}><Icon name="more" size={15} /></button>
+        </span>
+      )}
+      {menu && <RowMenu s={s} close={() => setMenu(false)} />}
     </div>
+  );
+}
+
+// ---------- 分组标题 ----------
+function GroupHead({ g }: { g: SessionGroup }) {
+  const ug = g.group;
+  const [over, setOver] = useState(false);
+  if (!ug) return <div class="grp">{g.name}<span class="n">{g.items.length}</span></div>;
+  const rename = async (e: Event) => {
+    e.stopPropagation();
+    const n = await promptBox({ title: "重命名分组", value: ug.name, ok: "保存" });
+    if (n && n.trim() && n.trim() !== ug.name) await renameGroup(ug.id, n.trim()).catch(err);
+  };
+  const del = async (e: Event) => {
+    e.stopPropagation();
+    if (!(await confirmBox({ title: "删除分组", message: `删除分组「${ug.name}」？里面的 ${g.items.length} 个会话不会删，会回到未分组。`, ok: "删除分组", danger: true }))) return;
+    await deleteGroup(ug.id).catch(err);
+  };
+  return (
+    <div class={"grp ug" + (ug.collapsed ? " collapsed" : "") + (over ? " drop" : "")} role="button" tabIndex={0}
+      aria-expanded={!ug.collapsed} title="点击折叠 / 展开；可以把会话拖到这里"
+      onClick={() => toggleGroup(ug.id)} onKeyDown={(e) => { if (e.key === "Enter") toggleGroup(ug.id); }}
+      onDragOver={(e) => { if (e.dataTransfer?.types.includes("text/x-projector-session")) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault(); setOver(false);
+        const sid = e.dataTransfer?.getData("text/x-projector-session");
+        if (sid) void moveToGroup(sid, ug.id).then(() => toast(`已移到「${ug.name}」`, "ok"), err);
+      }}>
+      <Icon name="chevD" size={12} class="gchev" /><Icon name="folder" size={13} />
+      <span class="gname">{g.name}</span><span class="n">{g.items.length}</span>
+      <span class="gacts">
+        <button class="icon-btn" title="重命名分组" aria-label="重命名分组" onClick={rename}><Icon name="edit" size={13} /></button>
+        <button class="icon-btn" title="删除分组" aria-label="删除分组" onClick={del}><Icon name="trash" size={13} /></button>
+      </span>
+    </div>
+  );
+}
+
+/** 时间分组（未分组的会话）也接受拖放：拖回来 = 移出分组 */
+function UngroupDrop({ children, first }: { children: ComponentChildren; first: boolean }) {
+  const [over, setOver] = useState(false);
+  if (!first) return <>{children}</>;
+  return (
+    <div class={over ? "ug-drop drop" : "ug-drop"}
+      onDragOver={(e) => { if (e.dataTransfer?.types.includes("text/x-projector-session")) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault(); setOver(false);
+        const sid = e.dataTransfer?.getData("text/x-projector-session");
+        if (sid) void moveToGroup(sid, 0).catch(err);
+      }}>{children}</div>
   );
 }
 
@@ -169,15 +276,26 @@ export function Sidebar() {
         {isAdmin.value && <a class={on("admin")} onClick={() => navigate("/admin/users")}><Icon name="users" size={18} />管理后台</a>}
       </nav>
       <div class="side-list">
+        <div class="side-list-tools">
+          <button class="btn ghost sm" type="button" title="新建一个只有你看得到的分组，用来整理会话" onClick={() => void askNewGroup()}>
+            <Icon name="group" size={14} />新建分组
+          </button>
+        </div>
         {list.length === 0 && (
           <div class="empty">{q ? "没有匹配的会话" : currentSection.value === null ? "还没有会话" : "这个分区还没有会话，新建一个。"}</div>
         )}
-        {list.map((g) => (
-          <div key={g.name}>
-            <div class="grp">{g.name}<span class="n">{g.items.length}</span></div>
-            {g.items.map((s) => <SessRow key={s.id} s={s} />)}
-          </div>
-        ))}
+        {list.map((g, i) => {
+          const firstTime = !g.group && (i === 0 || !!list[i - 1].group);
+          return (
+            <UngroupDrop key={g.group ? "g" + g.group.id : g.name} first={firstTime}>
+              <div>
+                <GroupHead g={g} />
+                {!(g.group && g.group.collapsed) && g.items.map((s) => <SessRow key={s.id} s={s} />)}
+                {g.group && !g.group.collapsed && g.items.length === 0 && <div class="ug-empty">把会话拖到这里，或在会话的“…”菜单里移进来</div>}
+              </div>
+            </UngroupDrop>
+          );
+        })}
       </div>
       <UserCard />
     </aside>

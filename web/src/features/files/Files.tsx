@@ -1,4 +1,5 @@
 // 文件库：我的文件 / 公共文件库（目录列表 + 预览）和回收站，盖在主界面上的一张册页。网址见 stores/files.ts。
+import { onDownloadClick } from "../../lib/download";
 import { useEffect } from "preact/hooks";
 import { Sheet } from "../../components/Sheet";
 import type { SheetTab } from "../../components/Sheet";
@@ -47,7 +48,7 @@ function Row({ e, i }: { e: FileEntry; i: number }) {
       <td class="num sub">{e.dir ? "—" : fsize(e.size)}</td>
       <td class="num sub">{fdate(e.mtime)}</td>
       <td class="r" onClick={(ev) => ev.stopPropagation()}>
-        {!e.dir && <a class="icon-btn" title="下载" aria-label="下载" href={fileUrl(e.path) + "&download=1"} download={e.name}><Icon name="download" size={16} /></a>}
+        {!e.dir && <a class="icon-btn" title="下载" aria-label="下载" href={fileUrl(e.path) + "&download=1"} download={e.name} onClick={onDownloadClick(e.path, e.name)}><Icon name="download" size={16} /></a>}
         {canEdit && <button class="icon-btn" title="重命名" aria-label="重命名" onClick={() => void renameEntry(e)}><Icon name="edit" size={16} /></button>}
         {canEdit && <button class="icon-btn del" title="删除（进回收站）" aria-label="删除（进回收站）" onClick={() => void deleteEntries([e])}><Icon name="trash" size={16} /></button>}
       </td>

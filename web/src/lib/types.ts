@@ -36,6 +36,8 @@ export interface Session {
   file_count?: number | null;
   duration_seconds?: number | null;
   section_id?: number | null;
+  /** 个人分组 id，null = 未分组 */
+  group_id?: number | null;
   section_name?: string;
   bypass?: boolean | number;
   work_dir?: string;

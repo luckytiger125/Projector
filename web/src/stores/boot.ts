@@ -7,7 +7,10 @@ import { loadSkills, resetComposer } from "./composer";
 import { connect, onReload } from "./events";
 import { resetFiles } from "./files";
 import { loadRoots } from "./roots";
-import { loadSections, resetSessions } from "./sessions";
+import { loadGroups, loadSections, resetSessions } from "./sessions";
+import { startAttention } from "./attention";
+
+let stopAttention: (() => void) | null = null;
 
 const enterHooks = new Set<(u: User) => void>();
 /** 进入应用时额外要做的事（取知识库数据，见 stores/kbsync.ts） */
@@ -24,7 +27,10 @@ export function enterApp(user: User): void {
   resetComposer();
   resetFiles();
   me.value = user;
+  stopAttention?.();
+  stopAttention = startAttention();   // 标题上的数字、侧栏“有新结果”（看过的记录按人存）
   void loadSections();
+  void loadGroups();
   for (const fn of enterHooks) fn(user);
   connect();
   void loadSkills();

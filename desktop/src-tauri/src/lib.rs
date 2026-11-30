@@ -321,12 +321,13 @@ fn supervise(app: AppHandle) {
 // ---------- 窗口 ----------
 
 /// 自绘顶栏（titlebar.js）要用到的窗口操作；设置页的同一批权限写在 capabilities/default.json 里
-const TITLEBAR_PERMS: [&str; 5] = [
+const TITLEBAR_PERMS: [&str; 6] = [
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
     "core:window:allow-is-maximized",
+    "core:window:allow-request-user-attention", // 任务做完、要确认时让任务栏图标闪一下
 ];
 
 /// 允许服务器网页调用通知插件和本软件的命令（网页的地址是用户填的，只能在运行时加）
@@ -341,7 +342,8 @@ fn allow_remote(app: &AppHandle, url: &Url) {
         .permission("allow-open-remote-file")
         .permission("allow-upload-local-folder")
         .permission("allow-local-link-path")
-        .permission("allow-sync-back");
+        .permission("allow-sync-back")
+        .permission("allow-save-remote-file");
     let cap = TITLEBAR_PERMS.iter().fold(cap, |c, p| c.permission(*p));
     if let Err(e) = app.add_capability(cap) {
         eprintln!("添加网页权限失败：{e}");
@@ -467,6 +469,49 @@ async fn open_remote_file(app: AppHandle, path: String, token: String) -> Result
         drop(file);
         open::that_detached(&dest).map_err(|e| format!("没有能打开 .{ext} 文件的程序：{e}"))?;
         Ok(dest.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+
+/// 下载台式机上的文件：弹出“另存为”让用户选本机位置（默认文件名用原名，起始位置是“下载”文件夹）。
+/// 取消时返回 None；成功返回保存的完整路径。先写临时文件再改名，下载中断不会留下半截文件。
+#[tauri::command]
+async fn save_remote_file(app: AppHandle, path: String, token: String, name: Option<String>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let server = app.state::<AppState>().cfg.lock().unwrap().server_url.clone();
+    if server.is_empty() {
+        return Err("还没设置服务器地址".into());
+    }
+    let default_name = safe_file_name(&name.unwrap_or_else(|| path.rsplit(['/', '\\']).next().unwrap_or("file").to_string()));
+    let url = format!("{}/api/files/raw?path={}&download=1", server.trim_end_matches('/'), urlencoding::encode(&path));
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dlg = app.dialog().file().set_title("保存到本机").set_file_name(&default_name);
+        if let Ok(dir) = app.path().download_dir() {
+            dlg = dlg.set_directory(dir);
+        }
+        if let Some((_, ext)) = default_name.rsplit_once('.') {
+            if !ext.is_empty() && ext.len() <= 8 {
+                dlg = dlg.add_filter(format!(".{ext} 文件"), &[ext]).add_filter("所有文件", &["*"]);
+            }
+        }
+        let Some(picked) = dlg.blocking_save_file() else {
+            return Ok(None);
+        };
+        let dest = picked.into_path().map_err(|e| e.to_string())?;
+        let resp = ureq::get(&url).set("Authorization", &format!("Bearer {token}")).call().map_err(http_err)?;
+        let tmp = dest.with_extension("projector-tmp");
+        let mut f = File::create(&tmp).map_err(|e| format!("保存失败（文件是不是正被打开？）：{e}"))?;
+        if let Err(e) = std::io::copy(&mut resp.into_reader(), &mut f) {
+            drop(f);
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("下载中断：{e}"));
+        }
+        drop(f);
+        let _ = fs::remove_file(&dest); // Windows 上 rename 不能覆盖已有文件（用户在对话框里已确认替换）
+        fs::rename(&tmp, &dest).map_err(|e| format!("保存失败（文件是不是正被打开？）：{e}"))?;
+        Ok(Some(dest.to_string_lossy().into_owned()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -835,7 +880,7 @@ pub fn run() {
             quitting: AtomicBool::new(false),
             cap_seq: AtomicU32::new(0),
         })
-        .invoke_handler(tauri::generate_handler![get_config, save_config, open_remote_file, upload_local_folder, local_link_path, sync_back, discover_servers])
+        .invoke_handler(tauri::generate_handler![get_config, save_config, open_remote_file, save_remote_file, upload_local_folder, local_link_path, sync_back, discover_servers])
         .setup(|app| {
             let handle = app.handle().clone();
             let cfg = load_config(&handle);

@@ -25,7 +25,7 @@ async function review(id: string): Promise<void> {
     : "";
   note.value = "";
   const u = userOf(s.submitted_by);
-  openSkillFiles(`审核技能：${s.name}`, d.files,
+  openSkillFiles(`审核技能：${s.title || s.name}`, d.files,
     pending ? [
       { label: "退回", icon: "x", danger: true, onClick: decide(false) },
       { label: d.updates_existing ? `通过，发布为 v${d.current_version + 1}` : "通过并入库", icon: "check", primary: true, onClick: decide(true) },
@@ -60,7 +60,7 @@ function Card({ s }: { s: AdminSubmission }) {
   return (
     <div class="ad-card">
       <h4 class="ad-h">
-        <Ava id={userOf(s.submitted_by).avatar} size={26} />{s.name} <span class={"tag " + kind}>{label}</span>
+        <Ava id={userOf(s.submitted_by).avatar} size={26} />{s.title || s.name} <span class={"tag " + kind}>{label}</span>
         {s.current_version && pend ? <span class="vtag">更新 v{s.current_version}</span> : null}
       </h4>
       {s.changelog ? <div class="ad-log">{s.changelog}</div> : null}

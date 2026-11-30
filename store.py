@@ -205,13 +205,19 @@ _db.executescript(
         id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, author_id INTEGER, text TEXT,
         refs TEXT, skill TEXT, action TEXT, created REAL);
     CREATE INDEX IF NOT EXISTS idx_turn_queue_session ON turn_queue(session_id);
+    CREATE TABLE IF NOT EXISTS session_groups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL,
+        sort INTEGER DEFAULT 0, collapsed INTEGER DEFAULT 0, created REAL);
+    CREATE INDEX IF NOT EXISTS idx_session_groups_user ON session_groups(user_id, sort, id);
     """
 )
 for _table, _col in (("sessions", "bypass INTEGER DEFAULT 0"), ("sessions", "created_by TEXT DEFAULT ''"),
                      ("sessions", "user_id INTEGER"), ("sessions", "work_dir TEXT"), ("users", "avatar TEXT"),
                      ("library", "version INTEGER DEFAULT 1"), ("submissions", "changelog TEXT"),
                      ("users", "ws_name TEXT"), ("sessions", "ws_dir TEXT"),
-                     ("sessions", "section_id INTEGER"), ("users", "last_section_id INTEGER")):
+                     ("sessions", "section_id INTEGER"), ("users", "last_section_id INTEGER"),
+                     ("library", "title TEXT"), ("submissions", "title TEXT"), ("sessions", "group_id INTEGER"),
+                     ("sessions", "title_auto INTEGER DEFAULT 0")):
     try:
         _db.execute(f"ALTER TABLE {_table} ADD COLUMN {_col}")
     except sqlite3.OperationalError:

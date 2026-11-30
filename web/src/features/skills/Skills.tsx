@@ -8,7 +8,7 @@ import { Icon } from "../../lib/icons";
 import { closeOverlay, overlayRoute, replace } from "../../router";
 import { me } from "../../stores/auth";
 import { current } from "../../stores/chat";
-import { composerInput, mySkills, resetComposer, skill } from "../../stores/composer";
+import { composerInput, mySkills, resetComposer, skill, skillLabel } from "../../stores/composer";
 import {
   detail, detailName, loadDetail, loadList, loadVersionFiles, openDetail, openList, rollback, submissions, submitSkill, uploadDir, uploadZip,
 } from "../../stores/skills";
@@ -19,7 +19,7 @@ import { openSkillFiles } from "./SkillFiles";
 const STATUS: Record<string, [string, string]> = { pending: ["待审核", "warn"], approved: ["已入库", "ok"], rejected: ["未通过", "red"] };
 
 // ---------- 上传（zip 或文件夹）并提交审核 ----------
-function SkillUpload({ needLog, onDone }: { needLog: boolean; onDone: (r: { name: string }) => void }) {
+function SkillUpload({ needLog, onDone }: { needLog: boolean; onDone: (r: { name: string; title?: string | null }) => void }) {
   const [log, setLog] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,13 +53,13 @@ function SkillUpload({ needLog, onDone }: { needLog: boolean; onDone: (r: { name
 }
 
 // ---------- 列表 ----------
-function SkillRow({ s }: { s: { name: string; description?: string; version?: number } }) {
+function SkillRow({ s }: { s: { name: string; title?: string | null; description?: string; version?: number } }) {
   const open = () => openDetail(s.name);
   return (
     <tr onClick={open}>
       <td class="nmc">
         <button class="nm" type="button" onClick={(ev) => { ev.stopPropagation(); open(); }}>
-          <Icon name="puzzle" size={16} /><span>{s.name}</span><span class="vtag">v{s.version || 1}</span>
+          <Icon name="puzzle" size={16} /><span>{skillLabel(s)}</span><span class="vtag">v{s.version || 1}</span>
         </button>
       </td>
       <td class="sub sk-desc">{s.description}</td>
@@ -71,7 +71,7 @@ function SubRow({ s }: { s: Submission }) {
   const [label, kind] = STATUS[s.status] || [s.status, ""];
   return (
     <tr>
-      <td class="nmc"><div class="nm"><span>{s.name}</span></div></td>
+      <td class="nmc"><div class="nm"><span>{skillLabel(s)}</span></div></td>
       <td class="sub"><span class={"tag " + kind}>{label}</span></td>
       <td class="sub sk-desc">{s.changelog || ""}</td>
       <td class="num" data-l="提交时间">{ftime(s.created)}</td>
@@ -96,8 +96,8 @@ function List() {
         ) : <p class="empty">还没有，管理员分配后会出现在这里。</p>}
 
         <h4 class="sk-h">提交新技能</h4>
-        <p class="note-hint">技能是一个文件夹，里面必须有 SKILL.md（开头写 name 和 description）。也可以直接在对话里说“帮我做一个××技能”，让 Claude 写好提交。提交后由管理员审核。</p>
-        <SkillUpload needLog={false} onDone={(r) => { toast(`已提交技能 ${r.name}，等管理员审核`, "ok"); void loadList(); }} />
+        <p class="note-hint">技能是一个文件夹，里面必须有 SKILL.md（开头写 name 和 description，name 可以用中文）。也可以直接在对话里说“帮我做一个××技能”，让 Claude 写好提交。提交后由管理员审核。</p>
+        <SkillUpload needLog={false} onDone={(r) => { toast(`已提交技能 ${skillLabel(r)}，等管理员审核`, "ok"); void loadList(); }} />
 
         <h4 class="sk-h">我的提交</h4>
         {subs === null ? <p class="empty">读取中…</p> : mine.length ? (
@@ -112,10 +112,10 @@ function List() {
 }
 
 // ---------- 详情 ----------
-async function viewFiles(name: string, v: number): Promise<void> {
+async function viewFiles(name: string, v: number, label = name): Promise<void> {
   try {
     const f = await loadVersionFiles(name, v);
-    openSkillFiles(`${name} v${v} 的文件`, f.files, [{ label: "返回" }],
+    openSkillFiles(`${label} v${v} 的文件`, f.files, [{ label: "返回" }],
       f.changes ? <p class="note-hint">标出了相对上一个版本的改动</p> : undefined, f.changes);
   } catch (e) { toast((e as Error).message, "err"); }
 }
@@ -144,10 +144,11 @@ function Detail({ name }: { name: string }) {
     );
   }
   const sk = d.skill;
+  const label = skillLabel(sk);
   const editInChat = () => {
     resetComposer();
     replace("/s/new", { force: true });
-    composerInput.set(`我想修改技能「${sk.name}」：`);
+    composerInput.set(`我想修改技能「${label}」（调用名 ${sk.name}）：`);
     toast("说清楚要改什么，Claude 会取出技能、改好后提交新版本给管理员审核", "info", 5000);
   };
   const useIt = () => {
@@ -160,12 +161,12 @@ function Detail({ name }: { name: string }) {
       <div class="pane">
         <div class="crumbs">
           <a class="link" role="button" tabIndex={0} onClick={openList} onKeyDown={(e) => { if (e.key === "Enter") openList(); }}>技能</a>
-          <Icon name="chevR" size={13} class="sk-sep" /><b>{sk.name}</b>
+          <Icon name="chevR" size={13} class="sk-sep" /><b>{label}</b>
         </div>
         <div class="sk-head">
           <span class="big"><Icon name="puzzle" size={26} /></span>
           <div>
-            <h3>{sk.name} <span class="vtag">v{sk.version}</span></h3>
+            <h3>{label} <span class="vtag">v{sk.version}</span>{label !== sk.name && <span class="sk-id" title="内部标识（文件夹名和 Claude 调用名）">{sk.name}</span>}</h3>
             <p>{sk.description}</p>
           </div>
         </div>
@@ -176,8 +177,8 @@ function Detail({ name }: { name: string }) {
         </div>
         {upOpen && (
           <div class="sk-box">
-            <SkillUpload needLog onDone={(r) => { toast(`已提交 ${r.name} 的新版本，等管理员审核`, "ok"); setUpOpen(false); void loadDetail(name); }} />
-            <p class="note-hint">SKILL.md 里的 name 要保持 <code>{sk.name}</code>，否则会变成一个新技能。</p>
+            <SkillUpload needLog onDone={(r) => { toast(`已提交 ${skillLabel(r)} 的新版本，等管理员审核`, "ok"); setUpOpen(false); void loadDetail(name); }} />
+            <p class="note-hint">SKILL.md 里的 name 要保持 <code>{sk.name}</code>{label !== sk.name ? <>（或「{label}」）</> : null}，否则会变成一个新技能。</p>
           </div>
         )}
         {d.pending.length > 0 && (
@@ -199,7 +200,7 @@ function Detail({ name }: { name: string }) {
                   <td class="num" data-l="时间">{ftime(v.created)}</td>
                   <td class="sub">{v.approver ? v.approver + " 审核" : ""}</td>
                   <td class="r">
-                    <button class="btn ghost sm" type="button" title="查看文件" aria-label="查看文件" onClick={() => void viewFiles(name, v.version)}><Icon name="eye" size={14} /><span class="lb">查看文件</span></button>
+                    <button class="btn ghost sm" type="button" title="查看文件" aria-label="查看文件" onClick={() => void viewFiles(name, v.version, label)}><Icon name="eye" size={14} /><span class="lb">查看文件</span></button>
                     {isAdmin && !cur && <button class="btn ghost sm" type="button" title="回滚到这个版本" aria-label="回滚到这个版本" onClick={() => void askRollback(name, v.version)}><Icon name="history" size={14} /><span class="lb">回滚到这个版本</span></button>}
                   </td>
                 </tr>

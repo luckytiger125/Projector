@@ -57,3 +57,30 @@
 .px .palette .it.on { background: var(--navy); color: var(--on-navy); }
 .px .palette .it .ic { opacity: .7; }
 .px .palette .gh { padding: var(--s-2) var(--s-4) 2px; font: 600 11px var(--f-mono); letter-spacing: .14em; color: var(--ink-3); }
+
+/* ---------- 个人分组和会话菜单 ---------- */
+.px .side-list-tools { display: flex; justify-content: flex-end; padding: var(--s-1) var(--s-1) 0; }
+.px .side-list-tools .btn { color: var(--ink-3); }
+.px .grp.ug { cursor: pointer; position: relative; border-radius: var(--r-1); color: var(--ink-2); letter-spacing: .04em; }
+.px .grp.ug::after { display: none; }
+.px .grp.ug .gname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.px .grp.ug .gchev { transition: transform var(--d-fast); color: var(--ink-4); }
+.px .grp.ug.collapsed .gchev { transform: rotate(-90deg); }
+.px .grp.ug .gacts { display: none; gap: 2px; }
+.px .grp.ug:hover .gacts, .px .grp.ug:focus-within .gacts { display: inline-flex; }
+.px .grp.ug:hover .n { display: none; }
+.px .grp.ug .gacts .icon-btn { width: 22px; height: 22px; }
+.px .grp.ug:hover { background: var(--navy-soft); }
+.px .grp.drop, .px .ug-drop.drop { background: var(--navy-soft); box-shadow: inset 0 0 0 1px var(--navy); border-radius: var(--r-1); }
+.px .ug-empty { padding: var(--s-1) var(--s-3) var(--s-2) var(--s-6); font-size: 12px; color: var(--ink-4); }
+.px .row.menu-open .acts { display: flex; }
+.px .row.menu-open .tm { visibility: hidden; }
+.px .row[draggable="true"] { -webkit-user-drag: element; }
+.px .row-menu { position: absolute; z-index: 30; top: calc(100% - 2px); right: var(--s-1); min-width: 180px; max-width: 240px; background: var(--paper-2); border: 1px solid var(--hair-strong); border-radius: var(--r-2); box-shadow: var(--shadow-2); padding: var(--s-1); cursor: default; animation: lift var(--d-slow) var(--ease) both; }
+.px .row-menu button { width: 100%; display: flex; align-items: center; gap: var(--s-2); padding: 7px var(--s-3); border-radius: var(--r-1); color: var(--ink-2); text-align: left; font-size: var(--t-13); }
+.px .row-menu button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.px .row-menu button:hover:not(:disabled) { background: var(--navy-soft); color: var(--ink-1); }
+.px .row-menu button:disabled { opacity: 1; color: var(--ink-1); cursor: default; }
+.px .row-menu button.danger { color: var(--danger); }
+.px .row-menu .rm-h { padding: 6px var(--s-3) 2px; font: 600 11px/1.4 var(--f-sans); letter-spacing: .1em; color: var(--ink-4); }
+.px .row-menu hr { border: 0; border-top: 1px solid var(--hair); margin: var(--s-1) var(--s-2); }

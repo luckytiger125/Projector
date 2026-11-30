@@ -52,8 +52,74 @@ def parse_frontmatter(text: str) -> dict:
 
 
 def slugify(s: str) -> str:
-    s = re.sub(r"[^a-z0-9-]+", "-", s.lower()).strip("-")
-    return s[:64] or "skill"
+    """把技能名变成内部用的英文标识（文件夹名、Claude 调用名）。
+    中文等非英文名转不出像样的标识时，用名字的哈希兜底：同一个中文名永远得到同一个标识，再次提交就是更新同一个技能。"""
+    slug = re.sub(r"[^a-z0-9-]+", "-", (s or "").lower()).strip("-")[:64].strip("-")
+    if re.search(r"[^\x00-\x7f]", s or "") or not slug:
+        raw = (s or "").strip()
+        if not raw:
+            return slug or "skill"
+        h = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:8]
+        slug = (slug[:50].strip("-") + "-" if slug else "skill-") + h
+    return slug
+
+
+MAX_TITLE = 40
+
+
+def clean_title(t: str | None) -> str:
+    t = re.sub(r"\s+", " ", (t or "").strip())
+    return t[:MAX_TITLE]
+
+
+def resolve_name(meta: dict, fallback: str = "") -> tuple[str, str]:
+    """从 SKILL.md 的 frontmatter 算出（内部标识, 显示名）。
+    - name 是合法英文标识：直接用；显示名取 title / display_name（没有就空，界面上显示标识）。
+    - name 是中文（或别的写法）：显示名就是它；先找技能库里同名（显示名一样）的技能，有就当成更新它，没有再生成标识。"""
+    raw = (meta.get("name") or fallback or "").strip()
+    title = clean_title(meta.get("title") or meta.get("display_name") or "")
+    if NAME_RE.match(raw):
+        return raw, title
+    title = title or clean_title(raw)
+    if title:
+        row = db("SELECT name FROM library WHERE title=? ORDER BY updated DESC LIMIT 1", (title,), one=True)
+        if row:
+            return row["name"], title
+    return slugify(raw), title
+
+
+def display_name(row: dict | None, name: str = "") -> str:
+    return ((row or {}).get("title") or "").strip() or (row or {}).get("name") or name
+
+
+def _plugin_skill_md(text: str, name: str, title: str) -> str:
+    """生成插件用的 SKILL.md：frontmatter 的 name 统一改成英文标识（Claude Code 按它调用），
+    有中文名时写进 description 开头，用户说“用周报技能”时 Claude 也能对上。"""
+    body = text.lstrip("\ufeff")
+    if not body.startswith("---"):
+        return text
+    end = body.find("\n---", 3)
+    if end < 0:
+        return text
+    lines = body[3:end].lstrip("\r\n").splitlines()
+    out, seen_name = [], False
+    for line in lines:
+        key = line.split(":", 1)[0].strip() if ":" in line and not line.startswith((" ", "\t")) else ""
+        if key == "name":
+            out.append(f"name: {name}")
+            seen_name = True
+        elif key == "description" and title and title != name:
+            v = line.split(":", 1)[1].strip()
+            q = v[:1] if v[:1] in "\"'" and v[-1:] == v[:1] and len(v) >= 2 else ""
+            inner = v[1:-1] if q else v
+            if not inner.startswith(f"【{title}】"):
+                inner = f"【{title}】{inner}"
+            out.append(f"description: {q}{inner}{q}" if q else f"description: {json.dumps(inner, ensure_ascii=False)}")
+        else:
+            out.append(line)
+    if not seen_name:
+        out.insert(0, f"name: {name}")
+    return "---\n" + "\n".join(out) + body[end:]
 
 
 def _safe_parts(rel: str) -> list[str]:
@@ -112,8 +178,8 @@ def plugin_dir_for(user: dict) -> Path | None:
     names = user_skill_names(user)
     if not names:
         return None
-    marks = {r["name"]: r["updated"] for r in db("SELECT name, updated FROM library")}
-    sig = json.dumps([[n, marks.get(n)] for n in names])
+    marks = {r["name"]: (r["updated"], r["title"] or "") for r in db("SELECT name, updated, title FROM library")}
+    sig = json.dumps([[n, *marks.get(n, (None, ""))] for n in names], ensure_ascii=False)
     root = DATA / "plugins" / str(user["id"]) / PLUGIN_NAME
     lock = _build_locks.setdefault(user["id"], threading.Lock())
     with lock:
@@ -126,7 +192,12 @@ def plugin_dir_for(user: dict) -> Path | None:
             {"name": PLUGIN_NAME, "version": "1.0.0", "description": "团队技能库（管理员分配）"}, ensure_ascii=False),
             encoding="utf-8")
         for n in names:
-            shutil.copytree(LIBRARY / n, root / "skills" / n)
+            dest = root / "skills" / n
+            shutil.copytree(LIBRARY / n, dest)
+            md = dest / "SKILL.md"
+            if md.is_file():
+                text = md.read_text(encoding="utf-8", errors="replace")
+                md.write_text(_plugin_skill_md(text, n, marks.get(n, (None, ""))[1]), encoding="utf-8")
         sig_file.write_text(sig, encoding="utf-8")
     return root
 
@@ -150,7 +221,7 @@ def _normalize(d: Path) -> Path:
 
 
 def publish_version(name: str, src: Path, description: str, submitted_by, approved_by, changelog: str,
-                    submission_id: str | None = None) -> int:
+                    submission_id: str | None = None, title: str = "") -> int:
     """把一份 skill 文件发布成技能库里的新版本，返回版本号。"""
     with _publish_lock:
         row = db("SELECT version FROM library WHERE name=?", (name,), one=True)
@@ -163,10 +234,12 @@ def publish_version(name: str, src: Path, description: str, submitted_by, approv
         shutil.copytree(src, LIBRARY / name)
         now = time.time()
         if row:
-            db("UPDATE library SET description=?, version=?, updated=? WHERE name=?", (description, version, now, name))
+            # 显示名只在第一次入库时定；之后以管理员改的为准，新版本不覆盖（还没有显示名的才补上）
+            db("UPDATE library SET description=?, version=?, updated=?, title=COALESCE(NULLIF(title,''), ?) WHERE name=?",
+               (description, version, now, clean_title(title) or None, name))
         else:
-            db("INSERT INTO library (name, description, everyone, submitted_by, updated, version) VALUES (?,?,0,?,?,?)",
-               (name, description, submitted_by, now, version))
+            db("INSERT INTO library (name, description, everyone, submitted_by, updated, version, title) VALUES (?,?,0,?,?,?,?)",
+               (name, description, submitted_by, now, version, clean_title(title) or None))
             if submitted_by:  # 提交人默认能用自己提交的 skill
                 db("INSERT OR IGNORE INTO skill_access (name, user_id) VALUES (?,?)", (name, submitted_by))
         db("INSERT OR REPLACE INTO skill_versions (name, version, submission_id, submitted_by, approved_by, changelog, created) "
@@ -211,26 +284,28 @@ def _finalize(sub_id: str, changelog: str) -> dict:
     if n > MAX_SKILL_FILES or total > MAX_SKILL_BYTES:
         raise HTTPException(413, "skill 太大了（最多 500 个文件、50 MB）")
     meta = parse_frontmatter((d / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
-    name = meta.get("name") or ""
-    if not NAME_RE.match(name):
-        name = slugify(name)
+    if not (meta.get("name") or "").strip():
+        raise HTTPException(400, "SKILL.md 开头要写 name（技能名，可以用中文）")
+    name, title = resolve_name(meta)
     desc = meta.get("description", "")[:500]
     if not desc:
         raise HTTPException(400, "SKILL.md 开头要写 description（什么时候用这个 skill），否则 Claude 不知道何时调用")
-    db("UPDATE submissions SET status='pending', name=?, description=?, created=?, changelog=? WHERE id=?",
-       (name, desc, time.time(), changelog.strip()[:1000], sub_id))
+    db("UPDATE submissions SET status='pending', name=?, title=?, description=?, created=?, changelog=? WHERE id=?",
+       (name, title or None, desc, time.time(), changelog.strip()[:1000], sub_id))
     return db("SELECT * FROM submissions WHERE id=?", (sub_id,), one=True)
 
 
 @router.get("/api/skills/mine")
 def skills_mine(user: dict = Depends(current_user)):
     names = set(user_skill_names(user))
-    return [r for r in db("SELECT name, description, version, updated FROM library ORDER BY name") if r["name"] in names]
+    rows = [r for r in db("SELECT name, title, description, version, updated FROM library") if r["name"] in names]
+    return sorted(rows, key=lambda r: display_name(r).lower())
 
 
 @router.get("/api/skills/submissions")
 def submissions_list(user: dict = Depends(current_user)):
-    sql = ("SELECT s.*, u.display_name AS submitter, l.version AS current_version FROM submissions s "
+    sql = ("SELECT s.*, COALESCE(NULLIF(l.title,''), s.title) AS title, u.display_name AS submitter, "
+           "l.version AS current_version FROM submissions s "
            "LEFT JOIN users u ON u.id=s.submitted_by LEFT JOIN library l ON l.name=s.name WHERE s.status != 'draft'")
     if is_admin(user):
         return db(sql + " ORDER BY s.created DESC")
@@ -317,7 +392,7 @@ def submissions_review(sub_id: str, body: Review, admin: dict = Depends(require_
     version = None
     if body.approve:
         version = publish_version(s["name"], SUBMISSIONS / sub_id, s["description"], s["submitted_by"], admin["id"],
-                                  s["changelog"] or "", sub_id)
+                                  s["changelog"] or "", sub_id, s.get("title") or "")
     db("UPDATE submissions SET status=?, reviewed_by=?, reviewed_at=?, note=? WHERE id=?",
        ("approved" if body.approve else "rejected", admin["id"], time.time(), body.note[:500], sub_id))
     return {"ok": True, "version": version}
@@ -387,7 +462,7 @@ def library_rollback(name: str, body: Rollback, admin: dict = Depends(require_ad
 @router.get("/api/admin/library")
 def library_list(admin: dict = Depends(require_admin)):
     rows = db("SELECT l.*, u.display_name AS submitter FROM library l LEFT JOIN users u ON u.id=l.submitted_by "
-              "ORDER BY l.name")
+              "ORDER BY COALESCE(NULLIF(l.title,''), l.name) COLLATE NOCASE")
     access = {}
     for a in db("SELECT name, user_id FROM skill_access"):
         access.setdefault(a["name"], []).append(a["user_id"])
@@ -421,6 +496,22 @@ def library_access(name: str, body: Access, admin: dict = Depends(require_admin)
     return {"ok": True}
 
 
+class TitleBody(BaseModel):
+    title: str = ""
+
+
+@router.put("/api/admin/library/{name}/title")
+def library_title(name: str, body: TitleBody, admin: dict = Depends(require_admin)):
+    """改技能的显示名（可以用中文）。只改显示名，内部标识、文件夹、版本记录、分配都不变；留空恢复成标识。"""
+    if not NAME_RE.match(name) or not db("SELECT 1 FROM library WHERE name=?", (name,), one=True):
+        raise HTTPException(404, "技能库里没有这个 skill")
+    title = clean_title(body.title)
+    if title and db("SELECT 1 FROM library WHERE name!=? AND (title=? OR name=?)", (name, title, title), one=True):
+        raise HTTPException(409, f"已经有叫「{title}」的技能了，换个名字")
+    db("UPDATE library SET title=?, updated=? WHERE name=?", (title or None, time.time(), name))
+    return {"ok": True, "name": name, "title": title}
+
+
 @router.delete("/api/admin/library/{name}")
 def library_delete(name: str, admin: dict = Depends(require_admin)):
     if not NAME_RE.match(name):
@@ -446,8 +537,9 @@ def local_skills(admin: dict = Depends(require_admin)):
         for p in sorted(d.iterdir()):
             if (p / "SKILL.md").is_file():
                 meta = parse_frontmatter((p / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
+                lib_name = resolve_name(meta, p.name)[0]
                 out.append({"name": p.name, "description": meta.get("description", "")[:300],
-                            "in_library": bool(db("SELECT 1 FROM library WHERE name=?", (slugify(p.name),), one=True))})
+                            "in_library": bool(db("SELECT 1 FROM library WHERE name=?", (lib_name,), one=True))})
     return {"dir": str(d), "skills": out}
 
 
@@ -464,8 +556,9 @@ def local_skills_import(body: ImportReq, admin: dict = Depends(require_admin)):
         if "/" in n or "\\" in n or n.startswith(".") or not (src / "SKILL.md").is_file():
             continue
         meta = parse_frontmatter((src / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
-        name = slugify(meta.get("name") or n)
-        publish_version(name, src, meta.get("description", "")[:500], admin["id"], admin["id"], "从台式机本机导入")
+        name, title = resolve_name(meta, n)
+        publish_version(name, src, meta.get("description", "")[:500], admin["id"], admin["id"], "从台式机本机导入",
+                        title=title)
         done.append(name)
     return {"imported": done}
 
@@ -491,7 +584,7 @@ def _session_owner(sid: str) -> tuple[dict, dict]:
 def internal_list(body: InternalReq, _: dict = Depends(require_internal)):
     _, owner = _session_owner(body.session_id)
     names = set(user_skill_names(owner))
-    return {"skills": [{"name": r["name"], "version": r["version"], "description": r["description"]}
+    return {"skills": [{"name": r["name"], "title": display_name(r), "version": r["version"], "description": r["description"]}
                        for r in db("SELECT * FROM library ORDER BY name") if r["name"] in names]}
 
 
@@ -504,7 +597,7 @@ def internal_checkout(body: InternalReq, _: dict = Depends(require_internal)):
     dest = session_workspace(sess) / DRAFTS / body.name
     shutil.rmtree(dest, ignore_errors=True)
     shutil.copytree(LIBRARY / body.name, dest)
-    return {"path": str(dest), "version": row["version"],
+    return {"path": str(dest), "version": row["version"], "title": display_name(row),
             "files": [p.relative_to(dest).as_posix() for p in sorted(dest.rglob("*")) if p.is_file()]}
 
 
@@ -535,6 +628,7 @@ def internal_submit(body: InternalReq, _: dict = Depends(require_internal)):
         shutil.rmtree(SUBMISSIONS / sub_id, ignore_errors=True)
         db("DELETE FROM submissions WHERE id=?", (sub_id,))
         raise
-    lib = db("SELECT version FROM library WHERE name=?", (s["name"],), one=True)
+    lib = db("SELECT version, title, name FROM library WHERE name=?", (s["name"],), one=True)
     changes = diff_dirs(LIBRARY / s["name"], SUBMISSIONS / sub_id) if lib else None
-    return {"name": s["name"], "submission_id": sub_id, "updates_version": (lib or {}).get("version"), "changes": changes}
+    return {"name": s["name"], "title": display_name(lib, s["title"] or s["name"]) if lib else (s["title"] or s["name"]),
+            "submission_id": sub_id, "updates_version": (lib or {}).get("version"), "changes": changes}

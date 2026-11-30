@@ -4,6 +4,9 @@
 .px .chat-head { padding: var(--s-5) var(--s-8) 0; background: var(--paper-0); }
 .px .chat-head .in { display: flex; align-items: end; gap: var(--s-6); padding-bottom: var(--s-3); border-bottom: 2px solid var(--rule); }
 .px .chat-head h2 { font: 700 var(--t-28)/var(--lh-tight) var(--f-serif); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.px .chat-head .ttl-edit { width: 26px; height: 26px; margin-left: var(--s-2); vertical-align: middle; color: var(--ink-4); opacity: 0; transition: opacity var(--d-fast); }
+.px .chat-head h2:hover .ttl-edit, .px .chat-head .ttl-edit:focus-visible { opacity: 1; }
+@media (hover: none) { .px .chat-head .ttl-edit { opacity: 1; } }
 .px .chat-head .ttl { flex: 1; min-width: 0; }
 .px .chat-head .tools { display: flex; align-items: center; gap: var(--s-1); flex: none; }
 .px .chat-meta { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); padding: var(--s-2) 0; font-size: var(--t-12); color: var(--ink-3); border-bottom: 1px solid var(--hair); }
@@ -35,6 +38,8 @@
 .px .md th { text-align: left; font-weight: 600; background: none; border: 0; border-bottom: 1.5px solid var(--ink-1); padding: var(--s-1) var(--s-3) var(--s-1) 0; }
 .px .md td { border: 0; border-bottom: 1px solid var(--hair); padding: 6px var(--s-3) 6px 0; }
 .px .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.px .chips.vers { align-items: center; }
+.px .vers-l { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-3); }
 .px .chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 var(--s-2); font: var(--t-12) var(--f-sans); background: var(--paper-2); border: 1px solid var(--hair-strong); border-radius: var(--r-1); color: var(--ink-2); }
 .px .fold { display: inline-flex; align-items: center; gap: var(--s-2); height: 28px; padding: 0 var(--s-2); margin: 0 0 var(--s-2) calc(-1 * var(--s-2)); font-size: var(--t-13); color: var(--ink-3); border-radius: var(--r-1); }
 .px .fold:hover { background: var(--navy-soft); color: var(--ink-1); }

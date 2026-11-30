@@ -52,7 +52,7 @@ function Chips({ meta }: { meta?: Record<string, any> }) {
   return (
     <div class="chips">
       {kbAct ? <span class="chip"><Icon name="book" size={12} /><span>知识库</span></span> : null}
-      {skill ? <span class="chip"><Icon name="puzzle" size={12} /><span>{skill}</span></span> : null}
+      {skill ? <span class="chip" title={meta?.skill_title ? skill : undefined}><Icon name="puzzle" size={12} /><span>{meta?.skill_title || skill}</span></span> : null}
       {refs.map((r) => (
         <span key={r} class="chip ref" data-fpath={r} title={r}><Icon name="clip" size={12} /><span>{baseName(r)}</span></span>
       ))}
@@ -130,6 +130,14 @@ const Entry = memo(function Entry({ m, distill }: { m: Message; distill: boolean
         {m.role === "error"
           ? <div class="errbox"><Icon name="alert" size={17} /><div>{m.content}</div></div>
           : <div class="md" ref={mdRef} dangerouslySetInnerHTML={{ __html: html }} />}
+        {Array.isArray(meta.versions) && meta.versions.length > 0 && (
+          <div class="chips vers" title="每轮结束系统会把改过的成果文件另存一份到旁边的“历史版本”文件夹">
+            <span class="vers-l"><Icon name="history" size={12} />已存档</span>
+            {meta.versions.map((v: { name: string; path: string }) => (
+              <span key={v.path} class="chip ref" data-fpath={v.path} title={v.path}><Icon name="clip" size={12} /><span>{v.name}</span></span>
+            ))}
+          </div>
+        )}
         {(info || distill) && (
           <div class="info">
             {info ? <span>{info}</span> : null}

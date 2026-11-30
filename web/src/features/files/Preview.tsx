@@ -1,6 +1,7 @@
 // 预览区：标题栏（文件名 + 操作按钮）+ 内容。文本、代码、Markdown、图片、PDF、音视频、docx、xlsx / csv、
 // Office（LibreOffice 转 PDF）；放不了的给提示，桌面软件里给“用本机程序打开”，浏览器里给“下载”。
 // 用户内容进页面前都已净化（Markdown、表格 HTML），文本走 JSX 自动转义。docx / xlsx 的库只在预览时才加载。
+import { onDownloadClick } from "../../lib/download";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { isDesktop } from "../../lib/desktop";
 import { fdate, fsize } from "../../lib/format";
@@ -24,7 +25,7 @@ function Cannot({ e, why }: { e: FileEntry; why: string }) {
       <p>{why}</p>
       {desktop
         ? <><p>可以用这台电脑上的软件打开。</p><button class="btn primary" onClick={() => void openLocal(e.path)}><Icon name="external" size={15} />用本机程序打开</button></>
-        : <><p>可以下载后用本机软件打开。</p><a class="btn primary" href={url + "&download=1"} download={e.name}><Icon name="download" size={15} />下载</a></>}
+        : <><p>可以下载后用本机软件打开。</p><a class="btn primary" href={url + "&download=1"} download={e.name} onClick={onDownloadClick(e.path, e.name)}><Icon name="download" size={15} />下载</a></>}
     </div>
   );
 }
@@ -110,7 +111,7 @@ export function Preview() {
         {writable.value && browse && <button class="icon-btn" title="重命名" aria-label="重命名" onClick={() => void renameEntry(e)}><Icon name="edit" size={16} /></button>}
         {writable.value && browse && <button class="icon-btn" title="删除" aria-label="删除" onClick={() => void deleteEntries([e])}><Icon name="trash" size={16} /></button>}
         {desktop && <button class="btn sm" onClick={() => void openLocal(e.path)}><Icon name="external" size={14} />用本机程序打开</button>}
-        <a class="btn sm" href={fileUrl(e.path) + "&download=1"} download={e.name}><Icon name="download" size={14} />下载</a>
+        <a class="btn sm" href={fileUrl(e.path) + "&download=1"} download={e.name} onClick={onDownloadClick(e.path, e.name)}><Icon name="download" size={14} />下载</a>
       </div>
       <div class="fx-content">
         {banner && (

@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 
 import guard
+import versions
 import kb
 import sections
 import sdk_runner
@@ -94,8 +95,12 @@ def bash_allow_rules() -> list[str]:
 WEB_HINT = (
     "用户在电脑上和你对话，用户名：{user}。工作目录是团队共用的文件库，回答用中文。"
     "删除、移动文件和执行命令会弹窗让用户确认；被拒绝时不要换个方式重试同样的操作，先问用户。"
-    "用户上传的本机文件在“工作区”里（消息里会给出完整路径），处理结果如果要还给用户，直接改那些文件或在同一文件夹里新建，"
-    "用户可以一键同步回自己的电脑。不要访问其他用户的工作区。"
+    "用户上传的本机文件在“工作区”里（消息里会给出完整路径），处理结果放在同一文件夹里，用户可以一键同步回自己的电脑。"
+    "不要访问其他用户的工作区。"
+    "【成果文件要分版本】做出来给用户的文件（报告、表格、文档、PPT、PDF 等）文件名带日期和版本号，"
+    "比如“九月采购汇总_20261129_v1.xlsx”；用户要求修改或重新生成时另存为 v2、v3……，不要覆盖之前的版本，"
+    "也不要直接改用户上传的原文件，而是另存为“原文件名_v2”这样的新文件；只有用户明确说“直接改原文件”时才覆盖。"
+    "回答里写清楚这次的新文件名。每轮结束系统还会把改过的成果文件自动存一份到旁边的“历史版本”文件夹。"
     "需要用户在几个方案里做选择、或确认关键信息时，调用 ask_user 弹出选项让用户点选："
     "一次最多 4 个问题，每题 2~4 个选项，推荐的选项放第一个并在 label 末尾加“（推荐）”；"
     "不要在回答里列出选项等用户打字回复，也不要为显而易见的事情提问。"
@@ -455,6 +460,9 @@ def _begin_turn(sess: dict, text: str, author: dict, refs: list[str] | None = No
         meta["refs"] = refs
     if skill:
         meta["skill"] = skill
+        row = db("SELECT name, title FROM library WHERE name=?", (skill,), one=True)
+        if row and row.get("title"):
+            meta["skill_title"] = row["title"]
     if action:
         meta["kb"] = action
     try:
@@ -598,6 +606,7 @@ async def _drive(run: Run, prompt: str, cmd: list[str], cwd: str, spec=None) -> 
         loop.call_soon_threadsafe(_on_event, run, ev)
 
     started = time.time()
+    archived: list[dict] = []
     if spec is not None:
         try:
             final = await sdk_runner.run_turn(run, prompt, spec, lambda ev: _on_event(run, ev))
@@ -609,11 +618,20 @@ async def _drive(run: Run, prompt: str, cmd: list[str], cwd: str, spec=None) -> 
         except Exception as e:
             final = {"is_error": True, "result": f"启动 claude 失败：{e}"}
     await asyncio.sleep(0)  # 让线程里排队的事件先处理完
+    try:   # 成果文件存一份带版本号的副本（兜底，出错不影响这一轮）
+        sess_row = db("SELECT * FROM sessions WHERE id=?", (run.sid,), one=True)
+        if sess_row:
+            ws = session_workspace(sess_row, create=False)
+            archived = await asyncio.to_thread(versions.archive_outputs, ws, started - 1)
+    except Exception:
+        usage.log_failure(run.sid, "archive_outputs")
     try:
         if final.get("session_id"):
             db("UPDATE sessions SET claude_session=? WHERE id=?", (final["session_id"], run.sid))
 
         meta = {"tools": run.tools, "seconds": round(time.time() - started), "cost": final.get("total_cost_usd")}
+        if archived:
+            meta["versions"] = [{"name": Path(a["archive"]).name, "path": a["archive"], "version": a["version"]} for a in archived]
         msg = None
         if run.stopped:
             run.reply = "已停止。"

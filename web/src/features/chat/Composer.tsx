@@ -5,13 +5,13 @@ import { Icon } from "../../lib/icons";
 import { useOutsideClick } from "../../lib/hooks";
 import { navigate, overlayRoute } from "../../router";
 import {
-  askOf, askPick, askSetNote, askSetOther, askSetStep, askSubmit, currentSess, isAnswered, isMine, questions,
+  askOf, askPick, askSetNote, askSetOther, askSetStep, askSubmit, current, currentSess, isAnswered, isMine, questions,
   sendMessage, sending, stopSession,
 } from "../../stores/chat";
-import { mySkills, refs, registerInput, removeRef, skill, skillPopRequest } from "../../stores/composer";
+import { clearDraft, mySkills, refs, registerInput, removeRef, restoreDraft, saveDraft, skill, skillLabel, skillPopRequest, skillTitleOf } from "../../stores/composer";
 import { showFiles } from "../../stores/files";
 import { dialog, confirmBox, paletteOpen } from "../../stores/ui";
-import { openLocalDialog } from "../files/local";
+import { handlePaste, openLocalDialog } from "../files/local";
 
 // ---------- 提问面板 ----------
 const REC = /（推荐）$|\(推荐\)$/;
@@ -97,7 +97,7 @@ function SkillPop({ close }: { close: () => void }) {
       {skills.length ? skills.map((s) => (
         <div key={s.name} class="it" onClick={() => { skill.value = s.name; close(); document.getElementById("input")?.focus(); }}>
           <span class="ii"><Icon name="puzzle" size={15} /></span>
-          <div style="flex:1;min-width:0"><b>{s.name} <span class="vtag">v{s.version || 1}</span></b><small>{s.description}</small></div>
+          <div style="flex:1;min-width:0"><b>{skillLabel(s)} <span class="vtag">v{s.version || 1}</span></b><small>{s.description}</small></div>
           <button class="icon-btn" title="详情和版本记录" onClick={(e) => { e.stopPropagation(); close(); navigate("/skills/" + encodeURIComponent(s.name)); }}><Icon name="history" size={15} /></button>
         </div>
       )) : <div class="empty" style="padding:10px 12px">管理员还没给你分配技能。</div>}
@@ -120,7 +120,9 @@ export function Composer() {
   const [pop, setPop] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
   useOutsideClick(pop, (t) => !!anchor.current?.contains(t), () => setPop(false));
+  const sid = current.value ? String(current.value) : null;
   useEffect(() => { registerInput(ta.current); return () => registerInput(null); }, [mine, asking]);
+  useEffect(() => { restoreDraft(sid); }, [sid, mine, asking]);
   useEffect(() => { if (skillPopRequest.value) setPop(true); }, [skillPopRequest.value]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") setPop(false); };
@@ -131,10 +133,14 @@ export function Composer() {
   const autosize = () => { const t = ta.current; if (!t) return; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 260) + "px"; };
   const send = async () => {
     const t = ta.current; if (!t) return;
-    if (await sendMessage(t.value)) { t.value = ""; autosize(); }
+    if (await sendMessage(t.value)) {
+      t.value = ""; autosize();
+      clearDraft(current.peek()); clearDraft(null);
+    }
   };
   const onInput = (e: Event) => {
     autosize();
+    saveDraft(current.peek(), ta.current?.value || "");
     if ((e as InputEvent).data === "@") {   // 打 @ 打开文件选择
       const t = ta.current!;
       t.value = t.value.slice(0, t.selectionStart - 1) + t.value.slice(t.selectionStart);
@@ -152,7 +158,7 @@ export function Composer() {
             {(skill.value || refs.value.length > 0) && (
               <div class="chips">
                 {skill.value && (
-                  <span class="chip skill"><Icon name="puzzle" size={12} /><span>{skill.value}</span>
+                  <span class="chip skill"><Icon name="puzzle" size={12} /><span>{skillTitleOf(skill.value)}</span>
                     <button title="不用这个技能" aria-label="不用这个技能" onClick={() => { skill.value = ""; }}><Icon name="x" size={12} /></button></span>
                 )}
                 {refs.value.map((r, i) => (
@@ -163,7 +169,8 @@ export function Composer() {
                 ))}
               </div>
             )}
-            <textarea id="input" ref={ta} rows={1} placeholder="写下要交给 Claude 的事" onInput={onInput}
+            <textarea id="input" ref={ta} rows={1} placeholder="写下要交给 Claude 的事（截图可以直接粘贴进来）" onInput={onInput}
+              onPaste={(e) => { handlePaste(e as unknown as ClipboardEvent); }}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } }} />
             <div class="cbar">
               <button class="tbtn" title="从文件库选文件或文件夹（也可以打 @）" onClick={() => showFiles()}><Icon name="clip" size={16} /><span>引用文件</span></button>

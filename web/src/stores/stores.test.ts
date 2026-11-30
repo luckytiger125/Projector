@@ -3,7 +3,7 @@ import type { Question, Session } from "../lib/types";
 import { me } from "./auth";
 import * as chat from "./chat";
 import { addRef, refs, removeRef, resetComposer, skill } from "./composer";
-import { currentSection, filtered, groupSessions, groups, query, sectionMatch, sectionName, sections, sessionSectionName, sessions, upsertInList } from "./sessions";
+import { currentSection, filtered, groupSessions, groupWithUser, groups, query, sectionMatch, sectionName, sections, sessionSectionName, sessions, upsertInList } from "./sessions";
 import { cycleTheme, theme, toast, toasts } from "./ui";
 
 const s = (id: string, updated: number, over: Partial<Session> = {}): Session => ({ id, title: "会话" + id, user_id: 1, created: 1, updated, ...over }) as Session;
@@ -18,6 +18,14 @@ describe("会话分组", () => {
     expect(g.map((x) => x.items.map((i) => i.id))).toEqual([["a"], ["b"], ["c", "d"], ["e"]]);
     expect(groupSessions([s("a", day + 5)], now).map((x) => x.name)).toEqual(["今天"]);
     expect(groupSessions([], now)).toEqual([]);
+  });  it("个人分组排在前面（空分组也显示，搜索时隐藏空分组），其余按时间分组；分组被删了的会话回到时间分组", () => {
+    const ugs = [{ id: 1, name: "客户 A", sort: 1, collapsed: false }, { id: 2, name: "空的", sort: 2, collapsed: true }];
+    const list = [s("a", day + 100, { group_id: 1 }), s("b", day + 50), s("c", day - 100, { group_id: 9 })];
+    const g = groupWithUser(list, ugs, false, now);
+    expect(g.map((x) => x.name)).toEqual(["客户 A", "空的", "今天", "昨天"]);
+    expect(g.map((x) => x.items.map((i) => i.id))).toEqual([["a"], [], ["b"], ["c"]]);
+    expect(g[1].group?.collapsed).toBe(true);
+    expect(groupWithUser(list, ugs, true, now).map((x) => x.name)).toEqual(["客户 A", "今天", "昨天"]);
   });
 });
 

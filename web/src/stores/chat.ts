@@ -261,8 +261,16 @@ export function applyTool(t: Tool): void {
 // ---------- 新建会话和发送 ----------
 
 /** 没有当前会话就先建一个（发第一条消息时）。建好后把网址从 /s/new 换成 /s/{id} */
-export async function ensureSession(title: string): Promise<Id> {
-  if (current.value) return current.value;
+let creating: Promise<Id> | null = null;
+
+/** 还没有会话就新建一个。同时来的几次调用（比如连着上传两批文件）共用同一次新建，不会建出两个会话 */
+export function ensureSession(title: string): Promise<Id> {
+  if (current.value) return Promise.resolve(current.value);
+  if (!creating) creating = createSession(title).finally(() => { creating = null; });
+  return creating;
+}
+
+async function createSession(title: string): Promise<Id> {
   const s = await post<Session>("/api/sessions", {
     title: (title || "新会话").slice(0, 20), work_dir: workDir.value || null, section_id: currentSection.value,
   });

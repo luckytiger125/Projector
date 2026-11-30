@@ -1,5 +1,6 @@
 """会话：列表/详情的视图拼装、新建、改名、删除、发消息、聊天记录。"""
 import json
+import re
 import time
 import uuid
 from collections import deque
@@ -19,7 +20,7 @@ from approvals import approval_public, pending_for, questions_for
 from events import lock as events_lock
 from events import broadcast, current_seq, push_session
 from runner import KB_ACTIONS, RUNS, live_snapshot, submit_turn
-from store import (CLAUDE_HOME, DATA, FILE_ROOT, avatar_of, can_bypass, current_user, db, db_tx, get_user, require_admin,
+from store import (CLAUDE_HOME, DATA, FILE_ROOT, avatar_of, can_bypass, current_user, db, db_insert, db_tx, get_user, require_admin,
                    session_for, session_workspace)
 
 router = APIRouter()
@@ -121,10 +122,35 @@ def create_session(title: str, owner: dict, work_dir: str | None = None, section
     now = time.time()
     sid = uuid.uuid4().hex[:12]
     db("INSERT INTO sessions (id, title, source, claude_session, created, updated, bypass, created_by, user_id, work_dir, "
-       "section_id) VALUES (?,?,?,?,?,?,0,?,?,?,?)",
+       "section_id, title_auto) VALUES (?,?,?,?,?,?,0,?,?,?,?,1)",
        (sid, title, "web", None, now, now, owner["display_name"], owner["id"], work_dir, sec))
     push_session(sid)
     return db("SELECT * FROM sessions WHERE id=?", (sid,), one=True)
+
+
+_TITLE_PREFIX = re.compile(r"^(?:(?:请问|请你?帮?我?|麻烦你?帮?我?|你?帮我|帮忙|我想|我要|我需要|能不能|可不可以|给我|替我)\s*)+")
+_TITLE_STOP = re.compile(r"[。！？!?\n；;]")
+
+
+def auto_title(text: str, limit: int = 20) -> str:
+    """从第一条消息里取一个短会话名：去掉“请帮我”这类开头、系统加的【…】标记和网址，取第一句，最多 limit 个字。"""
+    t = re.sub(r"【[^】]{0,20}】", " ", text or "")
+    t = re.sub(r"https?://\S+", " ", t)
+    # 长路径只留最后一段（文件或文件夹名）
+    t = re.sub(r"(?:[A-Za-z]:[\\/]|/)(?:[^\\/\s，,。]+[\\/])*([^\\/\s，,。]+)", r"\1", t)
+    first = next((p.strip() for p in _TITLE_STOP.split(t) if p.strip()), "")
+    first = re.sub(r"\s+", " ", first).strip(" ，,：:、")
+    first = _TITLE_PREFIX.sub("", first).strip(" ，,：:、") or first
+    if len(first) > limit:
+        cut = first[:limit]
+        # 尽量断在逗号、空格处
+        for sep in ("，", ",", " ", "、"):
+            i = cut.rfind(sep)
+            if i >= limit // 2:
+                cut = cut[:i]
+                break
+        first = cut.rstrip(" ，,、") + "…"
+    return first
 
 
 class NewSession(BaseModel):
@@ -138,6 +164,7 @@ class UpdateSession(BaseModel):
     bypass: bool | None = None
     work_dir: str | None = None
     section_id: int | None = None   # 不传（或 null）=不改；0=清空为未分类
+    group_id: int | None = None     # 个人分组：不传（或 null）=不改；0=移出分组
 
 
 class Send(BaseModel):
@@ -269,8 +296,11 @@ def update_session(sid: str, body: UpdateSession, user: dict = Depends(current_u
             new_section = False   # 没变（即使当前分区已归档）：放行，不动
         else:
             new_section = sections.require_active(body.section_id)["id"]
-    if body.title is not None:
-        db("UPDATE sessions SET title=? WHERE id=?", (body.title.strip()[:40] or "未命名", sid))
+    new_group = None
+    if body.group_id is not None and body.group_id != 0:
+        new_group = _my_group(body.group_id, user)["id"]
+    if body.title is not None:   # 用户自己起的名字：以后不再自动改
+        db("UPDATE sessions SET title=?, title_auto=0 WHERE id=?", (body.title.strip()[:40] or "未命名", sid))
     if body.bypass is not None:
         if body.bypass and not can_bypass(user):
             raise HTTPException(403, "你没有“完全放行”的权限，请找管理员开通")
@@ -281,8 +311,83 @@ def update_session(sid: str, body: UpdateSession, user: dict = Depends(current_u
         db("UPDATE sessions SET work_dir=? WHERE id=?", (_check_work_dir(body.work_dir, user), sid))
     if new_section is not False:   # PATCH 不改 users.last_section_id
         db("UPDATE sessions SET section_id=? WHERE id=?", (new_section, sid))
+    if body.group_id is not None:
+        db("UPDATE sessions SET group_id=? WHERE id=?", (new_group, sid))
     push_session(sid)
     return session_view(session_for(sid, user))
+
+
+# ---------- 个人分组：每个人自己整理会话用（和分区不同，分区是全队共用、管理员维护的） ----------
+
+GROUP_NAME_MAX = 30
+GROUPS_MAX = 100
+
+
+class GroupBody(BaseModel):
+    name: str | None = None
+    collapsed: bool | None = None
+    sort: int | None = None
+
+
+def _my_group(gid: int, user: dict) -> dict:
+    g = db("SELECT * FROM session_groups WHERE id=? AND user_id=?", (gid, user["id"]), one=True)
+    if not g:
+        raise HTTPException(404, "找不到这个分组")
+    return g
+
+
+def _group_name(name: str | None, user: dict, exclude: int | None = None) -> str:
+    n = " ".join((name or "").split())[:GROUP_NAME_MAX]
+    if not n:
+        raise HTTPException(400, "请填写分组名")
+    if db("SELECT 1 FROM session_groups WHERE user_id=? AND name=? AND id!=?", (user["id"], n, exclude or 0), one=True):
+        raise HTTPException(409, f"已经有叫「{n}」的分组了")
+    return n
+
+
+@router.get("/api/session-groups")
+def list_groups(user: dict = Depends(current_user)):
+    rows = db("SELECT g.*, (SELECT COUNT(*) FROM sessions s WHERE s.group_id=g.id AND s.user_id=g.user_id) AS session_count "
+              "FROM session_groups g WHERE g.user_id=? ORDER BY g.sort, g.id", (user["id"],))
+    for r in rows:
+        r["collapsed"] = bool(r["collapsed"])
+    return rows
+
+
+@router.post("/api/session-groups")
+def create_group(body: GroupBody, user: dict = Depends(current_user)):
+    if db("SELECT COUNT(*) AS c FROM session_groups WHERE user_id=?", (user["id"],), one=True)["c"] >= GROUPS_MAX:
+        raise HTTPException(400, f"分组最多 {GROUPS_MAX} 个")
+    name = _group_name(body.name, user)
+    sort = (db("SELECT MAX(sort) AS m FROM session_groups WHERE user_id=?", (user["id"],), one=True)["m"] or 0) + 1
+    gid = db_insert("INSERT INTO session_groups (user_id, name, sort, collapsed, created) VALUES (?,?,?,0,?)",
+                    (user["id"], name, sort, time.time()))
+    return {**_my_group(gid, user), "collapsed": False, "session_count": 0}
+
+
+@router.patch("/api/session-groups/{gid}")
+def update_group(gid: int, body: GroupBody, user: dict = Depends(current_user)):
+    _my_group(gid, user)
+    if body.name is not None:
+        db("UPDATE session_groups SET name=? WHERE id=?", (_group_name(body.name, user, gid), gid))
+    if body.collapsed is not None:
+        db("UPDATE session_groups SET collapsed=? WHERE id=?", (int(body.collapsed), gid))
+    if body.sort is not None:
+        db("UPDATE session_groups SET sort=? WHERE id=?", (body.sort, gid))
+    g = _my_group(gid, user)
+    return {**g, "collapsed": bool(g["collapsed"])}
+
+
+@router.delete("/api/session-groups/{gid}")
+def delete_group(gid: int, user: dict = Depends(current_user)):
+    """删分组不删会话：里面的会话回到“未分组”。"""
+    _my_group(gid, user)
+    sids = [r["id"] for r in db("SELECT id FROM sessions WHERE group_id=? AND user_id=?", (gid, user["id"]))]
+    db_tx([("UPDATE sessions SET group_id=NULL WHERE group_id=? AND user_id=?", (gid, user["id"])),
+           ("DELETE FROM session_groups WHERE id=?", (gid,))])
+    for sid in sids:
+        push_session(sid)
+    return {"ok": True, "moved": len(sids)}
 
 
 @router.delete("/api/sessions/{sid}")
@@ -324,8 +429,12 @@ async def send_message(sid: str, body: Send, user: dict = Depends(current_user))
     skill = body.skill.strip()
     if skill and skill not in skills_api.user_skill_names(user):
         raise HTTPException(403, "你没有这个技能的使用权限")
-    if s["title"] == "新会话":
-        db("UPDATE sessions SET title=? WHERE id=?", (text[:20], sid))
+    if s.get("title_auto") or s["title"] == "新会话":
+        # 第一条消息定会话名：从要做的事里取一句短的（新建时的名字可能只是“上传的文件”）；之后不再自动改
+        title = (text if body.action else auto_title(text)) or s["title"]
+        db("UPDATE sessions SET title=?, title_auto=0 WHERE id=?", (title[:40], sid))
+        if title != s["title"]:
+            push_session(sid)
     res = submit_turn(s, text, user, refs, skill, body.action)
     if res["queued"]:
         return {"queued": True, "queue_id": res["queue_id"], "position": res["position"]}

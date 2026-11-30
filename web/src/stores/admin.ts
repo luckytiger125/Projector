@@ -25,12 +25,12 @@ export interface WorkspaceUsage {
   trash: { size: number; files: number };
 }
 export interface LibrarySkill {
-  name: string; version?: number; pending?: number; description: string; submitter?: string; updated: number;
+  name: string; title?: string | null; version?: number; pending?: number; description: string; submitter?: string; updated: number;
   everyone: boolean; users: number[];
 }
 export interface LocalSkills { dir: string; skills: Array<{ name: string; description: string; in_library: boolean }> }
 export interface AdminSubmission {
-  id: string; name: string; description: string; status: string; submitted_by: number; created: number;
+  id: string; name: string; title?: string | null; description: string; status: string; submitted_by: number; created: number;
   changelog?: string; note?: string; submitter?: string; current_version?: number | null;
 }
 export interface FileOp { created: number; user_id: number; who?: string; action: string; path: string; detail?: string }
@@ -190,6 +190,13 @@ export async function saveAccess(name: string, everyone: boolean, ids: number[])
   library.value = library.value.map((s) => (s.name === name ? { ...s, everyone, users: ids } : s));
   try { await post(`/api/admin/library/${encodeURIComponent(name)}/access`, { everyone, users: ids }, "PUT"); toast("已保存分配", "ok", 1500); }
   catch (e) { toast((e as Error).message, "err"); void reload(); }
+}
+
+/** 改技能的显示名（可以用中文）；留空恢复成内部标识 */
+export async function renameSkill(name: string, title: string): Promise<void> {
+  await post(`/api/admin/library/${encodeURIComponent(name)}/title`, { title }, "PUT");
+  toast(title ? `已改名为「${title}」` : "已恢复成默认名字", "ok");
+  await reload();
 }
 
 export async function importLocal(names: string[]): Promise<void> {
