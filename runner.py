@@ -22,7 +22,7 @@ import usage
 from approvals import APPROVAL_TIMEOUT, pending_for, questions_for
 from events import lock as events_lock
 from events import add_message, broadcast, push_session
-from store import (BASE, DATA, FILE_ROOT, INTERNAL_TOKEN, KB_ROOT, PORT, TRASH, WS_ROOT, can_bypass, current_user, db, db_insert,
+from store import (internal_token, BASE, DATA, FILE_ROOT, KB_ROOT, PORT, TRASH, WS_ROOT, can_bypass, current_user, db, db_insert,
                    find_claude, get_setting, get_user, jdump, posix_rule_path, session_for, session_workspace, user_ws_dir)
 
 router = APIRouter()
@@ -218,6 +218,12 @@ def _guard_settings(sess: dict, owner: dict) -> dict:
     return {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": command, "timeout": 20}]}]}}
 
 
+def center_env(sid: str) -> dict:
+    """内部令牌放在 claude 进程的环境变量里，由它传给 approval_mcp.py，不写进 data/mcp 下的配置文件：
+    那些文件只靠软隔离保护，写进去的话别人的 Claude 用一行脚本就能读到别的会话的令牌。"""
+    return {"CENTER_TOKEN": internal_token(sid)}
+
+
 def _mcp_center(sess: dict) -> dict:
     """外部工具服务 approval_mcp.py 的 stdio 配置（权限确认 + 技能、知识库工具）。"""
     return {
@@ -225,7 +231,6 @@ def _mcp_center(sess: dict) -> dict:
         "args": [str(BASE / "approval_mcp.py")],
         "env": {
             "CENTER_URL": f"http://127.0.0.1:{PORT}",
-            "CENTER_TOKEN": INTERNAL_TOKEN,
             "CENTER_SESSION": sess["id"],
             "PYTHONUTF8": "1",
         },
@@ -305,7 +310,7 @@ def run_claude(run: "Run", prompt: str, cmd: list[str], cwd: str, emit) -> dict:
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace", cwd=cwd,
         # 等人确认可能要很久，放宽 MCP 工具调用的超时；Windows 上 Python 启动慢，工具服务的启动等待也放宽
-        env={**os.environ, "MCP_TOOL_TIMEOUT": str(int(APPROVAL_TIMEOUT * 1000) + 60000), "MCP_TIMEOUT": "60000"},
+        env={**os.environ, **center_env(run.sid), "MCP_TOOL_TIMEOUT": str(int(APPROVAL_TIMEOUT * 1000) + 60000), "MCP_TIMEOUT": "60000"},
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     run.proc = proc

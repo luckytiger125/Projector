@@ -124,7 +124,7 @@ async def login(body: Credentials, request: Request, response: Response):
 @router.post("/api/logout")
 def logout(request: Request, response: Response, user: dict = Depends(current_user)):
     token, _ = _token_from(request)   # 登出是 POST，只会拿到请求头里的令牌
-    db("DELETE FROM tokens WHERE token=?", (token,))
+    store.revoke_token(token)
     clear_auth_cookie(response)
     return {"ok": True}
 
@@ -132,8 +132,6 @@ def logout(request: Request, response: Response, user: dict = Depends(current_us
 @router.post("/api/session-cookie")
 def session_cookie(request: Request, response: Response, user: dict = Depends(current_user)):
     """升级前就已经登录的人：浏览器里有令牌（localStorage）但没有 cookie。页面启动时带着请求头调一次，补种 cookie，不用重新登录。"""
-    if user["role"] == "internal":
-        raise HTTPException(403, "只供内部使用")
     token, _ = _token_from(request)
     set_auth_cookie(response, token)
     return {"ok": True}

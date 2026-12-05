@@ -110,9 +110,10 @@ def test_login_success_clears_the_account_counter(monkeypatch):
 def test_purge_tokens_removes_only_expired(make_user):
     alice = make_user("alice")
     old = store.issue_token(alice["id"])
-    store.db("UPDATE tokens SET last_used=? WHERE token=?", (time.time() - (store.TOKEN_IDLE_DAYS + 1) * 86400, old))
+    store.db("UPDATE tokens SET last_used=? WHERE token=?",
+             (time.time() - (store.TOKEN_IDLE_DAYS + 1) * 86400, store.token_hash(old)))
     assert store.purge_tokens() == 1
-    assert [r["token"] for r in store.db("SELECT token FROM tokens")] == [alice["token"]]
+    assert [r["token"] for r in store.db("SELECT token FROM tokens")] == [store.token_hash(alice["token"])]
 
 
 # ---------- 会话 ----------

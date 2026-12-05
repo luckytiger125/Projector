@@ -379,6 +379,11 @@ def test_build_command_has_guard_hook(two_users, admin_user, monkeypatch, mode):
         assert "--permission-prompt-tool" in cmd
     if mode == "standard":
         assert settings["permissions"]["ask"]   # 标准档原有的 ask 规则还在同一个文件里
+    # 内部令牌不进工具服务的配置文件、也不进命令行（只在 claude 进程的环境变量里）
+    tok = store.internal_token(sess["id"])
+    mcp_file = Path(cmd[cmd.index("--mcp-config") + 1])
+    assert tok not in mcp_file.read_text(encoding="utf-8") and tok not in " ".join(cmd)
+    assert runner.center_env(sess["id"]) == {"CENTER_TOKEN": tok}
 
 
 @pytest.mark.parametrize("mode", ["standard", "strict"])
@@ -501,7 +506,7 @@ def test_request_approval_auto_denies_other_workspace(env, two_users):
         runner.RUNS[sess["id"]] = runner.Run(sess["id"], a["id"])
     env.c.portal.call(reg)
     try:
-        h = {"Authorization": f"Bearer {store.INTERNAL_TOKEN}"}
+        h = {"Authorization": f"Bearer {store.internal_token(sess['id'])}"}
         r = env.c.post("/api/approvals", json={"session_id": sess["id"], "tool_name": "Bash",
                                                "input": {"command": f'cat "{other}/工资.xlsx"'}}, headers=h)
         assert r.status_code == 200
@@ -769,7 +774,7 @@ def test_file_ops_masked_for_admin(fx):
 def test_internal_read_document_cannot_read_other_workspace(fx):
     """管理员的 Claude（以会话主人身份）读不了 A 的工作区；自己的可以"""
     sid = fx.c.post("/api/sessions", json={}, headers=fx.boss["headers"]).json()["id"]
-    h = {"Authorization": f"Bearer {store.INTERNAL_TOKEN}"}
+    h = {"Authorization": f"Bearer {store.internal_token(sid)}"}
     r = fx.c.post("/api/internal/kb/doc", json={"session_id": sid, "path": str(fx.sub / "秘密.txt")}, headers=h)
     assert r.status_code == 403
     r = fx.c.post("/api/internal/kb/doc", json={"session_id": sid, "path": f"ws{fx.a['id']}:会话1/秘密.txt"}, headers=h)
@@ -782,8 +787,8 @@ def test_internal_read_document_cannot_read_other_workspace(fx):
 
 def test_internal_user_is_not_a_backdoor(fx):
     with pytest.raises(HTTPException) as e:
-        files_api.resolve_path(str(fx.sub / "秘密.txt"), store.INTERNAL)
+        files_api.resolve_path(str(fx.sub / "秘密.txt"), store.internal_user("x"))
     assert e.value.status_code == 403
     with pytest.raises(HTTPException) as e:
-        files_api.resolve_path("ws:", store.INTERNAL)
+        files_api.resolve_path("ws:", store.internal_user("x"))
     assert e.value.status_code == 403

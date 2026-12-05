@@ -1,7 +1,7 @@
 """台式机中心服务：账号、多会话、权限确认、调用 Claude Code；供局域网网页端和桌面软件使用。
 
 运行：python server.py              （配置见 config.bat 里的环境变量）
-重置密码：python server.py reset-password 用户名 新密码
+重置密码：python server.py reset-password 用户名（按提示输入新密码）
 
 本文件只负责组装：创建 app、挂载各模块的路由、静态文件、启动钩子、局域网发现。业务在这些模块里：
   events.py       SSE 订阅、broadcast、add_message、push_session
@@ -187,12 +187,19 @@ def discovery_responder() -> None:
 
 def main() -> None:
     if len(sys.argv) >= 2 and sys.argv[1] == "reset-password":
-        if len(sys.argv) != 4:
-            sys.exit("用法：python server.py reset-password 用户名 新密码")
+        # 新密码交互输入、不回显：写在命令行参数里会留在命令历史和进程列表里
+        if len(sys.argv) != 3:
+            sys.exit("用法：python server.py reset-password 用户名（然后按提示输入新密码）")
         u = db("SELECT * FROM users WHERE username=?", (sys.argv[2],), one=True)
         if not u:
             sys.exit("没有这个用户")
-        db("UPDATE users SET pw_hash=?, disabled=0 WHERE id=?", (hash_password(sys.argv[3]), u["id"]))
+        import getpass
+        pw = getpass.getpass("新密码：")
+        if len(pw) < 6:
+            sys.exit("密码至少 6 位")
+        if getpass.getpass("再输一遍：") != pw:
+            sys.exit("两次输入不一样，没有修改")
+        db("UPDATE users SET pw_hash=?, disabled=0 WHERE id=?", (hash_password(pw), u["id"]))
         db("DELETE FROM tokens WHERE user_id=?", (u["id"],))
         print(f"已重置 {u['username']} 的密码")
         return

@@ -13,7 +13,8 @@ import server
 import store
 
 client = TestClient(server.app)
-INTERNAL = {"Authorization": f"Bearer {store.INTERNAL_TOKEN}"}
+def internal(sid):
+    return {"Authorization": f"Bearer {store.internal_token(sid)}"}
 
 
 @pytest.fixture(autouse=True)
@@ -368,7 +369,7 @@ def test_note_content_section_ignored(admin, alice):
 
 
 def _claude_write(sid, title, **kw):
-    r = client.post("/api/internal/kb/write", headers=INTERNAL,
+    r = client.post("/api/internal/kb/write", headers=internal(sid),
                     json={"session_id": sid, "title": title, "content": "内容", "type": "经验", **kw})
     assert r.status_code == 200, r.text
     return r.json()["path"]
@@ -440,10 +441,10 @@ def test_search_uncategorized_only(admin, alice):
 def test_internal_search_passes_section(admin, alice):
     n = _seed_notes(admin, alice)
     sid = new_sess(alice).json()["id"]
-    r = client.post("/api/internal/kb/search", headers=INTERNAL,
+    r = client.post("/api/internal/kb/search", headers=internal(sid),
                     json={"session_id": sid, "query": "退货", "section": "采购"}).json()
     assert [x["path"] for x in r["results"]] == [n["p1"]]
-    r = client.post("/api/internal/kb/search", headers=INTERNAL, json={"session_id": sid, "query": "退货"}).json()
+    r = client.post("/api/internal/kb/search", headers=internal(sid), json={"session_id": sid, "query": "退货"}).json()
     assert len(r["results"]) == 3
 
 

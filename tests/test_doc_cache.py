@@ -14,7 +14,8 @@ import server
 import store
 
 client = TestClient(server.app)
-INTERNAL = {"Authorization": f"Bearer {store.INTERNAL_TOKEN}"}
+def internal(sid):
+    return {"Authorization": f"Bearer {store.internal_token(sid)}"}
 
 DOCX_XML = ('<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/'
             'wordprocessingml/2006/main"><w:body>{body}</w:body></w:document>')
@@ -289,7 +290,7 @@ def _session_for(make_user):
 
 
 def _doc(sid, path, offset=0):
-    r = client.post("/api/internal/kb/doc", headers=INTERNAL, json={"session_id": sid, "path": str(path), "offset": offset})
+    r = client.post("/api/internal/kb/doc", headers=internal(sid), json={"session_id": sid, "path": str(path), "offset": offset})
     assert r.status_code == 200, r.text
     return r.json()
 

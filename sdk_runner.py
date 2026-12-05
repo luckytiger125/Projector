@@ -309,7 +309,9 @@ def build_options(sdk, spec: TurnSpec, *, cli_path: str, resume: str | None = No
         hooks={"PreToolUse": [sdk.HookMatcher(matcher=None, hooks=[guard_hook], **hook_kwargs)]},
         # 这里只放进程内服务：SDK 会把 mcp_servers 整个序列化进命令行参数，外部服务的配置里有内部令牌，不能出现在命令行上
         mcp_servers={"projector": sdk.create_sdk_mcp_server("projector", tools=[ask_tool])},
-        env={"MCP_TOOL_TIMEOUT": str(int(approvals.APPROVAL_TIMEOUT * 1000) + 60000), "MCP_TIMEOUT": "60000"},
+        # CENTER_TOKEN：内部令牌只放环境变量，由 claude 传给外部工具服务，不进配置文件和命令行
+        env={"MCP_TOOL_TIMEOUT": str(int(approvals.APPROVAL_TIMEOUT * 1000) + 60000), "MCP_TIMEOUT": "60000",
+             "CENTER_TOKEN": store.internal_token(spec.sid)},
     )
     extra = {}
     if spec.hint_file:

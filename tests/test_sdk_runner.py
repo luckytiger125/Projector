@@ -472,7 +472,11 @@ def test_options_standard(fx, alice, monkeypatch):
     center = json.loads(open(o.extra_args["mcp-config"], encoding="utf-8").read())["mcpServers"]["center"]
     assert center["args"][0].endswith("approval_mcp.py") and center["env"]["CENTER_SESSION"] == sid
     assert o.extra_args["mcp-config"] == str(store.DATA / "mcp" / f"{sid}.json")
-    assert store.INTERNAL_TOKEN not in json.dumps({k: str(v) for k, v in vars(o).items() if k != "can_use_tool"})
+    # 内部令牌只在环境变量里：不进配置文件、不进命令行参数
+    assert o.env["CENTER_TOKEN"] == store.internal_token(sid)
+    assert store.internal_token(sid) not in open(o.extra_args["mcp-config"], encoding="utf-8").read()
+    assert store.internal_token(sid) not in json.dumps({k: str(v) for k, v in vars(o).items()
+                                                        if k not in ("can_use_tool", "env")})
     assert o.mcp_servers["projector"]["type"] == "sdk" and o.mcp_servers["projector"]["tools"][0].name == "ask_user"
     assert callable(o.can_use_tool) and callable(o.stderr)
     (m,) = o.hooks["PreToolUse"]

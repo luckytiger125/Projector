@@ -1,6 +1,7 @@
 """公共部分：配置、数据库、账号和登录校验。server.py 和各个 *_api.py、runner.py 都从这里取。"""
 import glob
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -352,23 +353,49 @@ def migrate_legacy() -> None:
 migrate_legacy()
 
 
-def _load_internal_token() -> str:
-    """给 approval_mcp.py 用的内部令牌，不给人用。"""
-    path = DATA / "internal_token.txt"
-    if not path.exists():
-        path.write_text(secrets.token_urlsafe(24), encoding="utf-8")
-    return path.read_text(encoding="utf-8").strip()
+# ---------- 内部令牌（给 approval_mcp.py / sdk 进程内工具用，不给人用） ----------
+# 每个会话一个：HMAC(进程密钥, 会话 id)。密钥只在内存里、每次启动重新生成，不落盘——
+# 以前是一个写在 data/internal_token.txt 里的全局令牌，Claude 在标准档下用一行 python 就能读到，
+# 拿到后可以冒充任何会话、收到所有人的实时事件。现在令牌只对自己那个会话有效，重启后全部作废
+# （重启时正在跑的轮次本来也会被中断）。
+_INTERNAL_KEY = secrets.token_bytes(32)
+INTERNAL_PREFIX = "i."
+(DATA / "internal_token.txt").unlink(missing_ok=True)   # 老版本留下的全局令牌：已经没用了，删掉免得被拿去试
 
 
-INTERNAL_TOKEN = _load_internal_token()
-INTERNAL = {"id": 0, "username": "internal", "display_name": "系统", "role": "internal", "can_bypass": 0}
+def internal_token(sid: str) -> str:
+    return INTERNAL_PREFIX + hmac.new(_INTERNAL_KEY, sid.encode(), hashlib.sha256).hexdigest()
+
+
+def internal_user(sid: str) -> dict:
+    return {"id": 0, "username": "internal", "display_name": "系统", "role": "internal", "can_bypass": 0,
+            "session_id": sid}
+
+
+def token_hash(token: str) -> str:
+    """库里只存令牌的 sha256：数据库文件被人拷走或被 Claude 读到，也拿不到能登录的令牌。"""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _hash_legacy_tokens() -> None:
+    """升级：老版本存的是明文令牌（43 个字符），就地换成哈希（64 位十六进制），已登录的人不用重新登录。"""
+    rows = db("SELECT token FROM tokens WHERE length(token) != 64")
+    if rows:
+        db_tx([("UPDATE OR IGNORE tokens SET token=? WHERE token=?", (token_hash(r["token"]), r["token"])) for r in rows])
+
+
+_hash_legacy_tokens()
 
 
 def issue_token(uid: int) -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
-    db("INSERT INTO tokens (token, user_id, created, last_used) VALUES (?,?,?,?)", (token, uid, now, now))
+    db("INSERT INTO tokens (token, user_id, created, last_used) VALUES (?,?,?,?)", (token_hash(token), uid, now, now))
     return token
+
+
+def revoke_token(token: str) -> None:
+    db("DELETE FROM tokens WHERE token=?", (token_hash(token),))
 
 
 def purge_tokens(now: float | None = None) -> int:
@@ -407,20 +434,33 @@ def _token_from(request: Request) -> tuple[str, bool]:
 
 
 def current_user(request: Request) -> dict:
-    token, from_cookie = _token_from(request)
-    if not token:
+    """给人用的接口：只认登录令牌。内部令牌在这里一律无效，只能走 require_internal 那几个接口。"""
+    token, _from_cookie = _token_from(request)
+    if not token or token.startswith(INTERNAL_PREFIX):
         raise HTTPException(401, "请先登录")
-    if secrets.compare_digest(token, INTERNAL_TOKEN):
-        if from_cookie:   # 内部令牌只走请求头（approval_mcp.py），不接受 cookie
-            raise HTTPException(401, "请先登录")
-        return INTERNAL
-    row = db("SELECT u.*, t.last_used FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token=?", (token,), one=True)
+    h = token_hash(token)
+    row = db("SELECT u.*, t.last_used FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token=?", (h,), one=True)
     now = time.time()
     if not row or row["disabled"] or now - row["last_used"] > TOKEN_IDLE_DAYS * 86400:
         raise HTTPException(401, "登录已失效，请重新登录")
     if now - row["last_used"] > 600:
-        db("UPDATE tokens SET last_used=? WHERE token=?", (now, token))
+        db("UPDATE tokens SET last_used=? WHERE token=?", (now, h))
     return row
+
+
+async def require_internal(request: Request) -> dict:
+    """approval_mcp.py 调的接口：令牌只放在请求头里，而且必须和请求体里的 session_id 对得上。"""
+    token = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not token.startswith(INTERNAL_PREFIX):
+        raise HTTPException(403, "只供内部使用")
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    sid = body.get("session_id") if isinstance(body, dict) else None
+    if not isinstance(sid, str) or not sid or not hmac.compare_digest(token, internal_token(sid)):
+        raise HTTPException(403, "只供内部使用")
+    return internal_user(sid)
 
 
 def require_admin(user: dict = Depends(current_user)) -> dict:
@@ -429,14 +469,8 @@ def require_admin(user: dict = Depends(current_user)) -> dict:
     return user
 
 
-def require_internal(user: dict = Depends(current_user)) -> dict:
-    if user["role"] != "internal":
-        raise HTTPException(403, "只供内部使用")
-    return user
-
-
 def is_admin(user: dict) -> bool:
-    return user["role"] in ("admin", "internal")
+    return user["role"] == "admin"
 
 
 def can_bypass(user: dict) -> bool:
