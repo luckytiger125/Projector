@@ -7,6 +7,7 @@ on:
       - "**/*.py"
       - "tests/**"
       - "requirements*.txt"
+      - "ruff.toml"
       - "web/**"
       - "static/**"
       - ".github/workflows/server-tests.yml"
@@ -15,6 +16,7 @@ on:
       - "**/*.py"
       - "tests/**"
       - "requirements*.txt"
+      - "ruff.toml"
       - "web/**"
       - "static/**"
       - ".github/workflows/server-tests.yml"
@@ -34,6 +36,18 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  lint:
+    name: 静态检查（ruff）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install "ruff>=0.8,<1"
+      # 规则见 ruff.toml：只查没用到的导入/变量、未定义的名字这类真问题，不管风格
+      - run: ruff check --output-format github .
+
   pytest:
     name: pytest（${{ matrix.os }} / Python ${{ matrix.python }}）
     runs-on: ${{ matrix.os }}
@@ -42,8 +56,8 @@ jobs:
       matrix:
         # windows 是实际部署环境，最重要
         os: [windows-latest, ubuntu-latest]
-        # README 写的最低版本 3.10，以及当前版本 3.13
-        python: ["3.10", "3.13"]
+        # README 写的最低版本 3.10、常用的 3.13，以及最新的 3.14（开发机用的就是 3.14）
+        python: ["3.10", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
 

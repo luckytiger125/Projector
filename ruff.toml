@@ -1,0 +1,14 @@
+# 后端的静态检查（CI 里跑）：只开“基本是真问题”的规则——没用到的导入和变量、未定义的名字、语法错误等，
+# 不管代码风格。要加规则先在本地 ruff check 看看会报多少。
+target-version = "py310"
+line-length = 140
+extend-exclude = ["web", "desktop", "docs", "static", "data"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B006", "B008", "B023"]
+# FastAPI 的 Depends(...) 写在参数默认值里是标准用法
+ignore = ["B008"]
+
+[lint.per-file-ignores]
+# 测试里一行造一份坏数据、临时 lambda 很常见，可读性更好
+"tests/*" = ["E702", "E731"]

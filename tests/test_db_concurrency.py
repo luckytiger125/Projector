@@ -1,6 +1,5 @@
 """数据库读写分离：读不排在写锁后面，写完别的线程立刻读得到。"""
 import threading
-import time
 
 import store
 

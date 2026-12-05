@@ -3,7 +3,6 @@ import time
 
 from fastapi.testclient import TestClient
 
-import sections
 import store
 
 import server  # noqa: E402  (conftest 已先设好临时目录)

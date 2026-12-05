@@ -5,7 +5,7 @@
 import calendar
 import time
 import traceback
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 

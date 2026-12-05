@@ -446,7 +446,6 @@ class _Client:
             return
 
     async def _owner(self) -> None:
-        sdk = self.sdk
         try:
             self.log(f"\n==== {time.strftime('%Y-%m-%d %H:%M:%S')} [sdk] {self.cli_path} "
                      f"{'resume ' + self.resume if self.resume else '新会话'} ====\n")

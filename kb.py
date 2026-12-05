@@ -13,7 +13,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -28,7 +27,7 @@ from pydantic import BaseModel
 import files_api
 import sections
 from skills_api import _session_owner
-from store import (DATA, FILE_ROOT, KB_ROOT, current_user, db, db_insert, get_setting, get_user, is_admin, log_file_op,
+from store import (DATA, FILE_ROOT, KB_ROOT, current_user, db, db_insert, get_setting, is_admin, log_file_op,
                    require_admin, require_internal, safe_name, set_setting)
 
 router = APIRouter()

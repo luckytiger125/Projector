@@ -2,7 +2,6 @@
 假的 run_claude 在线程里按“消息文字”挂起，测试里用 threading.Event 精确放行；等一轮结束用 run.done（事件循环里的 asyncio.Event），
 不靠 sleep 同步。TestClient 必须用 with（保持同一个事件循环，后台的 _drive 任务才不会被丢掉）。"""
 import asyncio
-import json
 import sqlite3
 import threading
 import time

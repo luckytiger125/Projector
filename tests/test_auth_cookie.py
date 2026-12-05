@@ -130,7 +130,7 @@ def test_internal_token_only_works_on_internal_routes_and_own_session(client, us
     """内部令牌按会话签发：普通接口一律不认；内部接口只认请求体里同一个会话"""
     login(client, user)
     uid = store.db("SELECT id FROM users WHERE username='alice'", one=True)["id"]
-    s1 = store.db("INSERT INTO sessions (id, title, user_id, created, updated) VALUES ('s1','a',?,0,0)", (uid,))
+    store.db("INSERT INTO sessions (id, title, user_id, created, updated) VALUES ('s1','a',?,0,0)", (uid,))
     t1 = store.internal_token("s1")
     assert t1.startswith(store.INTERNAL_PREFIX) and t1 != store.internal_token("s2")
     h = bearer(t1)
