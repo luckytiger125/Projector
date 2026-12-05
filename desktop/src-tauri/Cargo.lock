@@ -2782,7 +2782,7 @@ dependencies = [
 
 [[package]]
 name = "projector-desktop"
-version = "0.8.3"
+version = "0.9.0"
 dependencies = [
  "open",
  "serde",
