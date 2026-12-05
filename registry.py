@@ -17,7 +17,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from store import current_user, db, db_txn, get_setting, is_admin, log_file_op, set_setting
+from store import current_user, db, db_txn, ensure_columns, get_setting, is_admin, log_file_op, set_setting
 
 router = APIRouter()
 
@@ -84,12 +84,7 @@ def _add_columns(c) -> None:
     不登录就只能靠手填姓名，谁都能替别人填；有了这些，至少能查出是哪台手机领的、哪台手机还的。"""
     cols = [(t, "dev TEXT DEFAULT ''") for t in ("reg_trips", "reg_archives", "reg_seal_logs", "reg_supply_logs", "reg_fuel_logs")]
     cols += [(t, f"{col} TEXT DEFAULT ''") for t in ("reg_trips", "reg_archives") for col in ("ret_ip", "ret_dev")]
-    have = {}
-    for t, col in cols:
-        if t not in have:
-            have[t] = {r["name"] for r in c.execute(f"PRAGMA table_info({t})").fetchall()}
-        if col.split()[0] not in have[t]:
-            c.execute(f"ALTER TABLE {t} ADD COLUMN {col}")
+    ensure_columns(c, cols)
 
 
 db_txn(_add_columns)

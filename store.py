@@ -212,24 +212,45 @@ _db.executescript(
     CREATE INDEX IF NOT EXISTS idx_session_groups_user ON session_groups(user_id, sort, id);
     """
 )
-for _table, _col in (("sessions", "bypass INTEGER DEFAULT 0"), ("sessions", "created_by TEXT DEFAULT ''"),
+def ensure_columns(conn: sqlite3.Connection, cols) -> list[str]:
+    """给老库补上后加的列 [(表, "列名 类型 默认值"), ...]，返回这次补了哪些。
+    先查 PRAGMA table_info 再决定加不加：以前是“直接 ALTER，出错就当列已存在”，
+    这样数据库被锁、磁盘满这类真正的错误也会被悄悄吞掉，表结构缺列要等到用的时候才炸。"""
+    added, have = [], {}
+    for table, col in cols:
+        if table not in have:
+            have[table] = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        name = col.split()[0]
+        if name not in have[table]:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+            have[table].add(name)
+            added.append(f"{table}.{name}")
+    return added
+
+
+ensure_columns(_db, (("sessions", "bypass INTEGER DEFAULT 0"), ("sessions", "created_by TEXT DEFAULT ''"),
                      ("sessions", "user_id INTEGER"), ("sessions", "work_dir TEXT"), ("users", "avatar TEXT"),
                      ("library", "version INTEGER DEFAULT 1"), ("submissions", "changelog TEXT"),
                      ("users", "ws_name TEXT"), ("sessions", "ws_dir TEXT"),
                      ("sessions", "section_id INTEGER"), ("users", "last_section_id INTEGER"),
                      ("library", "title TEXT"), ("submissions", "title TEXT"), ("sessions", "group_id INTEGER"),
-                     ("sessions", "title_auto INTEGER DEFAULT 0")):
-    try:
-        _db.execute(f"ALTER TABLE {_table} ADD COLUMN {_col}")
-    except sqlite3.OperationalError:
-        pass  # 列已存在
+                     ("sessions", "title_auto INTEGER DEFAULT 0")))
 _db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_section ON sessions(section_id)")
 _db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user_updated ON sessions(user_id, updated)")
 _db.commit()
 
 
+_WRITE_WORDS = re.compile(r"\b(INSERT|UPDATE|DELETE|REPLACE)\b", re.I)
+
+
+def _is_read(sql: str) -> bool:
+    """SELECT 和不带写操作的 WITH … SELECT 走只读连接。判断错了也不会出事：只读连接开了 query_only，写会直接报错。"""
+    head = sql.lstrip()[:6].upper()
+    return head == "SELECT" or (head[:4] == "WITH" and not _WRITE_WORDS.search(sql))
+
+
 def db(sql: str, args=(), one=False):
-    if sql.lstrip()[:6].upper() == "SELECT":
+    if _is_read(sql):
         rows = [dict(r) for r in _reader().execute(sql, args).fetchall()]   # 只读：走本线程的连接，不排队
     else:
         with _db_lock:

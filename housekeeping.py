@@ -6,6 +6,8 @@
   - Office 转 PDF 的预览缓存：30 天没用过的删掉，总量超过 2 GB 时从最久没用的删起
   - 日志：已删除会话的 claude_<会话id>.log 删掉；单个日志超过 5 MB 时只留最后 1 MB
   - 文件操作记录：只留最近 5 万条
+  - data/mcp 里每个会话的配置（提示词、权限、隔离策略、工具服务）：每轮开始都会重写，
+    会话删了就删，其余 7 天没动过的也删（正在跑的不动）
 """
 import time
 from pathlib import Path
@@ -19,6 +21,8 @@ PREVIEW_MAX_BYTES = 2 * 1024 ** 3
 LOG_MAX_BYTES = 5 * 1024 * 1024
 LOG_KEEP_BYTES = 1024 * 1024
 FILE_OPS_KEEP = 50000
+MCP_DAYS = 7
+_MCP_PATTERNS = (("hint_", ".txt"), ("settings_", ".json"), ("guard_", ".json"), ("", ".json"))
 FIRST_DELAY = 60
 INTERVAL = 6 * 3600
 
@@ -84,6 +88,31 @@ def prune_logs(running: set[str] | None = None) -> dict:
     return {"deleted": deleted, "trimmed": trimmed}
 
 
+def _mcp_sid(p: Path) -> str | None:
+    for prefix, suffix in _MCP_PATTERNS:
+        if p.name.startswith(prefix) and p.name.endswith(suffix):
+            return p.name[len(prefix):-len(suffix)]
+    return None
+
+
+def prune_mcp(running: set[str] | None = None, now: float | None = None) -> int:
+    """每轮开始时 runner 会按需重写这些文件，删掉不影响下一轮。返回删掉的文件数。"""
+    running, now = running or set(), now if now is not None else time.time()
+    alive = {r["id"] for r in store.db("SELECT id FROM sessions")}
+    removed = 0
+    for p in (store.DATA / "mcp").iterdir():
+        sid = _mcp_sid(p) if p.is_file() else None
+        if not sid or sid in running:
+            continue
+        try:
+            if sid not in alive or now - p.stat().st_mtime > MCP_DAYS * 86400:
+                p.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def prune_file_ops(keep: int = FILE_OPS_KEEP) -> int:
     row = store.db("SELECT id FROM file_ops ORDER BY id DESC LIMIT 1 OFFSET ?", (keep,), one=True)
     if not row:
@@ -96,7 +125,8 @@ def prune_file_ops(keep: int = FILE_OPS_KEEP) -> int:
 def run_all(running: set[str] | None = None) -> dict:
     out = {}
     for name, job in (("trash", files_api.purge_trash), ("tokens", store.purge_tokens), ("preview", prune_preview),
-                      ("logs", lambda: prune_logs(running)), ("file_ops", prune_file_ops)):
+                      ("logs", lambda: prune_logs(running)), ("file_ops", prune_file_ops),
+                      ("mcp", lambda: prune_mcp(running))):
         try:
             out[name] = job()
         except Exception:

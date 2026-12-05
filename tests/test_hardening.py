@@ -257,3 +257,42 @@ def test_run_all_survives_a_failing_job(monkeypatch):
     monkeypatch.setattr(files_api, "purge_trash", lambda: 1 / 0)
     out = housekeeping.run_all()
     assert out["trash"] == "出错" and isinstance(out["tokens"], int) and isinstance(out["file_ops"], int)
+
+
+def test_ensure_columns_adds_missing_only_and_does_not_swallow_errors():
+    import sqlite3
+    import pytest
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE t (a TEXT)")
+    assert store.ensure_columns(conn, [("t", "a TEXT"), ("t", "b INTEGER DEFAULT 0")]) == ["t.b"]
+    assert store.ensure_columns(conn, [("t", "b INTEGER DEFAULT 0")]) == []
+    with pytest.raises(sqlite3.OperationalError):   # 表不存在之类的真错误要报出来
+        store.ensure_columns(conn, [("nope", "x TEXT")])
+
+
+def test_read_routing():
+    assert store._is_read("  select 1") and store._is_read("WITH x AS (SELECT 1) SELECT * FROM x")
+    assert not store._is_read("WITH x AS (SELECT 1) DELETE FROM tokens WHERE token IN x")
+    assert not store._is_read("UPDATE t SET a=1")
+    assert store.db("WITH x(n) AS (SELECT 2) SELECT n FROM x", one=True)["n"] == 2
+
+
+def test_prune_mcp(make_user):
+    import os
+    u = make_user("mcpu")
+    now = time.time()
+    for sid in ("live1", "old1", "run1"):
+        store.db("INSERT INTO sessions (id, title, user_id, created, updated) VALUES (?,?,?,?,?)", (sid, "x", u["id"], now, now))
+    d = store.DATA / "mcp"
+    files = {n: d / n for n in ("hint_live1.txt", "guard_live1.json", "old1.json", "settings_old1.json",
+                                "run1.json", "gone9.json", "hint_gone9.txt", "readme.md")}
+    for p in files.values():
+        p.write_text("x", encoding="utf-8")
+    old = now - (housekeeping.MCP_DAYS + 1) * 86400
+    for n in ("old1.json", "settings_old1.json", "run1.json"):
+        os.utime(files[n], (old, old))
+    assert housekeeping.prune_mcp(running={"run1"}, now=now) == 4
+    left = {n for n, p in files.items() if p.exists()}
+    assert left == {"hint_live1.txt", "guard_live1.json", "run1.json", "readme.md"}
+    for p in files.values():
+        p.unlink(missing_ok=True)
