@@ -1,22 +1,38 @@
 // 应用外壳：竖栏、值班目录、主区域（值班板 / 对话）、步骤记录页、通用对话框、提示条、命令面板、登录层。
+import { lazy, Suspense } from "preact/compat";
 import { useEffect } from "preact/hooks";
-import { MobileSheet } from "./features/account/Mobile";
-import { AdminSheet } from "./features/admin/Admin";
-import { RegSheet } from "./features/reg/Reg";
-import { UsageSheet } from "./features/account/Usage";
+import { Skeleton } from "./components/Empty";
 import { Login } from "./features/auth/Login";
 import { Chat } from "./features/chat/Chat";
 import { StepsPage } from "./features/chat/StepsPage";
 import { FilesHost } from "./features/files/Host";
 import { FilesSheet } from "./features/files/Files";
-import { KbSheet } from "./features/kb/Kb";
 import { Board } from "./features/home/Board";
-import { SkillsSheet } from "./features/skills/Skills";
 import { DialogHost, Palette, Toasts } from "./features/shell/Overlays";
 import { MobileTabs, Rail, Sidebar } from "./features/shell/Shell";
 import { closeOverlay, mainRoute, overlayRoute, route } from "./router";
 import { loginVisible, me } from "./stores/auth";
 import { dialog, dismissDialog, paletteOpen } from "./stores/ui";
+
+// 不是人人每天都用的页面（知识库、技能、用量、手机、管理后台、登记看板）按需加载：打开时才下载那部分代码
+const KbSheet = lazy(() => import("./features/kb/Kb").then((m) => ({ default: m.KbSheet })));
+const SkillsSheet = lazy(() => import("./features/skills/Skills").then((m) => ({ default: m.SkillsSheet })));
+const UsageSheet = lazy(() => import("./features/account/Usage").then((m) => ({ default: m.UsageSheet })));
+const MobileSheet = lazy(() => import("./features/account/Mobile").then((m) => ({ default: m.MobileSheet })));
+const AdminSheet = lazy(() => import("./features/admin/Admin").then((m) => ({ default: m.AdminSheet })));
+const RegSheet = lazy(() => import("./features/reg/Reg").then((m) => ({ default: m.RegSheet })));
+const LAZY = { kb: KbSheet, skills: SkillsSheet, usage: UsageSheet, mobile: MobileSheet, admin: AdminSheet, reg: RegSheet } as const;
+
+/** 代码还在下载时先放一张带占位条的空册页 */
+function SheetLoading() {
+  return <div class="veil"><section class="sheet"><div class="pane"><Skeleton rows={6} /></div></section></div>;
+}
+
+function LazySheet() {
+  const name = overlayRoute.value?.name;
+  const C = name && name in LAZY ? LAZY[name as keyof typeof LAZY] : null;
+  return C ? <Suspense fallback={<SheetLoading />}><C /></Suspense> : null;
+}
 
 /** 全局快捷键：Ctrl/⌘+K 命令面板；Esc 按层关闭（命令面板、对话框、各个弹层页、管理后台） */
 function useGlobalKeys() {
@@ -56,12 +72,7 @@ export function App() {
       </div>
       {u && <StepsPage />}
       {u && <FilesSheet />}
-      {u && <KbSheet />}
-      {u && <SkillsSheet />}
-      {u && <UsageSheet />}
-      {u && <MobileSheet />}
-      {u && <AdminSheet />}
-      {u && <RegSheet />}
+      {u && <LazySheet />}
       <FilesHost />
       <DialogHost />
       <Palette />

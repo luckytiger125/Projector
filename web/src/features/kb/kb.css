@@ -3,7 +3,7 @@
 
 /* 笔记类型的颜色：经验 = 藏青，文件卡片 = 墨绿，主题 = 金，其余 = 灰。图谱画布也读这几个变量 */
 .px {
-  --k-exp: var(--navy); --k-card: var(--ok); --k-topic: var(--warn); --k-other: var(--ink-3); --k-ghost: var(--ink-4);
+  --k-exp: var(--accent); --k-card: var(--ok); --k-topic: var(--warn); --k-other: var(--ink-3); --k-ghost: var(--ink-4);
 }
 .px .k-exp { --kc: var(--k-exp); }
 .px .k-card { --kc: var(--k-card); }
@@ -19,7 +19,7 @@
 .px .err { color: var(--vermilion); }
 
 /* 对话回复和笔记正文里的 [[链接]]：藏青色加下划线；还没有这条笔记的是灰色虚线 */
-.px .md a.wl, .px a.wl { color: var(--navy); text-decoration: none; border-bottom: 1px solid var(--navy); cursor: pointer; transition: background var(--d-fast); }
+.px .md a.wl, .px a.wl { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent); cursor: pointer; transition: background var(--d-fast); }
 .px .md a.wl:hover, .px a.wl:hover { background: var(--navy-soft); }
 .px .md a.wl.ghost, .px a.wl.ghost { color: var(--ink-3); border-bottom: 1px dashed var(--ink-4); }
 
@@ -45,7 +45,7 @@
 .px .kb-filter { margin: 0 0 var(--s-2); padding: var(--s-1) 0 var(--s-2); border-bottom: 1px solid var(--hair); }
 .px .note-row { display: block; padding: var(--s-2) var(--s-3); border-radius: var(--r-1); cursor: pointer; animation: fade var(--d-slow) both; }
 .px .note-row:hover { background: var(--navy-soft); }
-.px .note-row.on { background: var(--paper-2); box-shadow: inset 2px 0 0 var(--navy), 0 0 0 1px var(--hair); }
+.px .note-row.on { background: var(--paper-2); box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--hair); }
 .px .note-row h5 { display: flex; align-items: center; gap: var(--s-2); font: 600 var(--t-14)/1.5 var(--f-sans); min-width: 0; }
 .px .note-row h5 .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .px .note-row h5 .nr-tags { display: inline-flex; gap: var(--s-1); flex: none; }
@@ -72,8 +72,8 @@
 .px .kv-props:empty { display: none; }
 .px .kv-props > span, .px .kv-props > a { display: inline-flex; align-items: center; gap: 5px; }
 .px .kv-props a { cursor: pointer; text-decoration: none; color: var(--ink-2); }
-.px .kv-props a:hover { color: var(--navy); }
-.px .kv-props .ktag { color: var(--navy); }
+.px .kv-props a:hover { color: var(--accent); }
+.px .kv-props .ktag { color: var(--accent); }
 .px .kv-src { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-3); padding: var(--s-3) var(--s-4); margin-bottom: var(--s-5); border: 1px solid var(--hair-strong); border-radius: var(--r-1); background: var(--paper-2); }
 .px .kv-src > div { flex: 1; min-width: 160px; }
 .px .kv-src b { display: block; font-size: var(--t-14); word-break: break-all; }
@@ -96,7 +96,7 @@
 .px .kb-editor { display: flex; flex-direction: column; min-height: 100%; }
 .px .kedit { display: flex; flex-direction: column; gap: var(--s-3); max-width: 44rem; width: 100%; margin: 0 auto; padding: var(--s-5) var(--s-6) var(--s-8); flex: 1; }
 .px .ke-title { font: 700 var(--t-28)/var(--lh-tight) var(--f-serif); border: 0; border-bottom: 1px solid var(--hair-strong); background: none; outline: none; padding: var(--s-1) 0 var(--s-2); width: 100%; transition: border-color var(--d-fast); }
-.px .ke-title:focus { border-color: var(--navy); }
+.px .ke-title:focus { border-color: var(--accent); }
 .px .ke-title::placeholder { color: var(--ink-4); }
 .px .ke-row { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
 .px .ke-row .ke-in { flex: 1; min-width: 180px; width: auto; }
@@ -106,10 +106,10 @@
 .px .kb-seg button:hover { background: var(--navy-soft); }
 .px .kb-seg button.on { background: var(--navy); color: var(--on-navy); }
 .px .kb-select { width: 100%; height: var(--hit); padding: 0 var(--s-3); background: var(--paper-2); border: 1px solid var(--hair-strong); border-radius: var(--r-1); outline: none; }
-.px .kb-select:focus { border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-soft); }
+.px .kb-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--navy-soft); }
 .px .ke-body { position: relative; flex: 1; display: flex; }
 .px .ke-body textarea { flex: 1; min-height: 340px; resize: vertical; padding: var(--s-3) var(--s-4); background: var(--paper-2); border: 1px solid var(--hair-strong); border-radius: var(--r-1); outline: none; font: 14px/1.75 var(--f-mono); transition: border-color var(--d-fast), box-shadow var(--d-fast); }
-.px .ke-body textarea:focus { border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-soft); }
+.px .ke-body textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--navy-soft); }
 .px .ke-sug { position: absolute; left: var(--s-3); bottom: var(--s-3); width: 300px; max-height: 260px; overflow-y: auto; background: var(--paper-2); border: 1px solid var(--hair-strong); border-radius: var(--r-1); box-shadow: var(--shadow-2); padding: var(--s-1); z-index: 3; }
 .px .ke-sh { font: 600 11px var(--f-mono); letter-spacing: .1em; color: var(--ink-3); padding: var(--s-1) var(--s-2); }
 .px .ke-si { display: flex; align-items: center; gap: var(--s-2); padding: 6px var(--s-2); border-radius: var(--r-1); cursor: pointer; font-size: var(--t-13); }
@@ -146,7 +146,7 @@
 .px .kh-col > h3:first-child { margin-top: var(--s-5); }
 .px .kh-feed { position: relative; }
 .px .kh-ev { display: flex; gap: var(--s-3); align-items: flex-start; padding: 7px var(--s-2) 7px 0; cursor: pointer; animation: fade var(--d-slow) both; }
-.px .kh-ev:hover b { color: var(--navy); text-decoration: underline; }
+.px .kh-ev:hover b { color: var(--accent); text-decoration: underline; }
 .px .kh-ev.gone { cursor: default; opacity: .55; }
 .px .kh-ev.gone b { text-decoration: line-through; }
 .px .kh-evd { width: 8px; height: 8px; border-radius: 50%; background: var(--kc, var(--ink-3)); margin-top: 8px; flex: none; }
@@ -160,7 +160,7 @@
 .px .kchip i { font: 500 11px var(--f-mono); font-style: normal; background: var(--paper-1); border-radius: 10px; padding: 0 6px; color: var(--ink-3); }
 .px .kchip.ghost { border-style: dashed; color: var(--ink-3); }
 .px .kh-tags a { color: var(--ink-2); cursor: pointer; text-decoration: none; transition: color var(--d-fast); }
-.px .kh-tags a:hover { color: var(--navy); }
+.px .kh-tags a:hover { color: var(--accent); }
 
 /* ── 关系图谱 ── */
 .px .pane.kb-graph { position: relative; padding: 0; overflow: hidden; background: var(--paper-1); }

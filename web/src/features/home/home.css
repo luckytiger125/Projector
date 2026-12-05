@@ -21,3 +21,12 @@
 .px .dcard p { font-size: var(--t-13); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .px .dcard .ft { display: flex; justify-content: space-between; margin-top: var(--s-1); font: 11px var(--f-mono); color: var(--ink-3); }
 .px .empty { padding: var(--s-6) 0; color: var(--ink-3); font-size: var(--t-13); }
+
+/* 事实栏：基本信息一列，用量有数据才多一列；没数据时只留一句 */
+.px .facts-wrap { display: grid; grid-template-columns: repeat(2, auto); gap: 0 var(--s-8); align-items: start; }
+.px .facts-wrap .facts { grid-template-columns: 1fr; }
+.px .facts dd.ok { color: var(--ok); }
+.px .facts-none { align-self: end; font-size: var(--t-12); color: var(--ink-3); text-decoration: none; border-bottom: 1px dotted var(--hair-strong); padding: 2px 0; white-space: nowrap; }
+.px .facts-none:hover { color: var(--ink-1); }
+.px .cols .empty-state { align-items: flex-start; text-align: left; padding-left: 0; }
+@media (max-width: 720px) { .px .facts-wrap { grid-template-columns: 1fr; } .px .facts-wrap .facts { grid-template-columns: 1fr 1fr; } }

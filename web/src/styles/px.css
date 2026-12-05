@@ -72,10 +72,10 @@ body { font: var(--t-14)/var(--lh-body) var(--f-sans); -webkit-font-smoothing: a
 .px .field { display: block; }
 .px .field > span { display: block; font-size: var(--t-12); color: var(--ink-3); letter-spacing: .08em; margin-bottom: var(--s-1); }
 .px .input { width: 100%; height: var(--hit); padding: 0 var(--s-3); background: var(--paper-2); border: 1px solid var(--hair-strong); border-radius: var(--r-1); outline: none; transition: border-color var(--d-fast), box-shadow var(--d-fast); }
-.px .input:focus { border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-soft); }
+.px .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--navy-soft); }
 .px .input::placeholder, .px textarea::placeholder { color: var(--ink-4); }
 .px .searchbox { display: flex; align-items: center; gap: var(--s-2); height: 36px; padding: 0 var(--s-3); border: 1px solid var(--hair); border-radius: var(--r-1); background: var(--paper-2); color: var(--ink-3); }
-.px .searchbox:focus-within { border-color: var(--navy); }
+.px .searchbox:focus-within { border-color: var(--accent); }
 .px .searchbox input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--ink-1); }
 
 /* 老的 .btn 带阴影、圆角和行高；新按钮不要这些 */

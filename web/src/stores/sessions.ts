@@ -16,6 +16,8 @@ export const currentSection = signal<number | null>(null);
 export const listSeq = signal(0);
 /** 列表搜索框的内容 */
 export const query = signal("");
+/** 会话列表第一页到了没有（没到时侧栏显示加载占位） */
+export const sessionsLoaded = signal(false);
 
 /** home 值班板 / chat 会话页。由路由推出（老代码里是独立变量），弹层不改变它 */
 export const viewMode = computed<"home" | "chat">(() => {
@@ -72,7 +74,7 @@ export async function loadSessions(): Promise<void> {
   const onSeq = (n: number) => { if (seq === loadSeq) listSeq.value = n; };
   const onPage = (rows: Session[], first: boolean): boolean => {
     if (seq !== loadSeq) return false;
-    if (first) { sessions.value = rows; return true; }
+    if (first) { sessions.value = rows; sessionsLoaded.value = true; return true; }
     // 取后面几页的时候，前面的会话可能已经被事件更新过：已有的不覆盖
     const have = new Set(sessions.value.map((s) => s.id));
     sessions.value = [...sessions.value, ...rows.filter((s) => !have.has(s.id))];
@@ -83,8 +85,8 @@ export async function loadSessions(): Promise<void> {
   try { await apiPages<Session>("/api/sessions" + qs, PAGE, page, { onSeq }); }
   catch (e) {
     if (started) return;   // 第一页已经显示了，后面的页没取到：留着已有的，下次刷新再取
-    if (!qs) throw e;
-    await apiPages<Session>("/api/sessions", PAGE, page, { onSeq });
+    if (!qs) { sessionsLoaded.value = true; throw e; }
+    await apiPages<Session>("/api/sessions", PAGE, page, { onSeq }).finally(() => { sessionsLoaded.value = true; });
   }
 }
 

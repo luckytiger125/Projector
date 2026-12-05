@@ -15,11 +15,13 @@ import {
 } from "../../stores/files";
 import type { FileEntry, TrashItem } from "../../stores/files";
 import { kbData } from "../../stores/kb";
+import { filesDock, toggleFilesDock } from "../../stores/ui";
 import {
   deleteEntries, mkdirHere, organize, pickWorkDir, purgeItem, referDir, renameEntry, restoreItem, trashWhere,
 } from "./actions";
 import { pickers } from "./local";
 import { Preview } from "./Preview";
+import { EmptyState, Skeleton } from "../../components/Empty";
 
 const gotoTrash = (): void => { replace({ name: "files", trash: true }, { force: true }); };
 
@@ -61,10 +63,16 @@ function List() {
   const st = listState.value;
   const workdir = mode.value === "workdir";
   let body;
-  if (st === "loading" && !list.length) body = <tr><td class="ctr" colSpan={4}>读取中…</td></tr>;
+  if (st === "loading" && !list.length) body = <tr><td class="ctr" colSpan={4}><Skeleton rows={5} class="rows" /></td></tr>;
   else if (st === "error") body = <tr><td class="ctr err" colSpan={4}>{listError.value}</td></tr>;
   else if (searchBusy.value && !searching.value) body = <tr><td class="ctr" colSpan={4}>搜索中…</td></tr>;
-  else if (!list.length) body = <tr><td class="ctr" colSpan={4}>这里是空的{writable.value && !workdir ? <><br />可以把文件拖进来上传</> : null}</td></tr>;
+  else if (!list.length) body = (
+    <tr><td class="ctr" colSpan={4}>
+      {writable.value && !workdir
+        ? <EmptyState icon="folder" title="这里是空的" hint="可以把文件拖进来上传" action={{ label: "上传文件", icon: "upload", onClick: () => pickers.libFile?.click() }} />
+        : <EmptyState icon="folder" title="这里是空的" />}
+    </td></tr>
+  );
   else body = list.map((e, i) => <Row key={e.path + ":" + e.name} e={e} i={i} />);
   return (
     <table class="ledger fx-ledger">
@@ -114,13 +122,20 @@ function Browse() {
   // 选中的行滚到可见
   useEffect(() => { document.querySelector(".fx-ledger tr.on")?.scrollIntoView({ block: "nearest" }); }, [s?.path, entries.value]);
   const back = () => { if (s) { clearSel(); replace(filesRoute(dirPath.value), { force: true }); } else closeOverlay(); };
+  const dockBtn = (
+    <button class="icon-btn fx-dock" type="button" title={filesDock.value ? "铺满窗口" : "停在右侧（边看边聊）"}
+      aria-label={filesDock.value ? "铺满窗口" : "停在右侧"} aria-pressed={filesDock.value} onClick={toggleFilesDock}>
+      <Icon name={filesDock.value ? "external" : "menu"} size={16} />
+    </button>
+  );
   const actions = !workdir ? (
     <>
       <button class="btn sm" type="button" disabled={!w} title="新建文件夹" aria-label="新建文件夹" onClick={() => void mkdirHere()}><Icon name="plus" size={14} /><span class="lb">新建文件夹</span></button>
       <button class="btn sm" type="button" disabled={!w} title="上传文件夹" aria-label="上传文件夹" onClick={() => pickers.libDir?.click()}><Icon name="folder" size={14} /><span class="lb">上传文件夹</span></button>
       <button class="btn primary sm" type="button" disabled={!w} title="上传文件" aria-label="上传文件" onClick={() => pickers.libFile?.click()}><Icon name="upload" size={14} /><span class="lb">上传文件</span></button>
+      {dockBtn}
     </>
-  ) : null;
+  ) : dockBtn;
   const search = (
     <label class="searchbox"><Icon name="search" size={14} />
       <input placeholder="搜索文件名…" value={query.value} onInput={(e) => onSearchInput((e.target as HTMLInputElement).value)} />
@@ -142,7 +157,7 @@ function Browse() {
     </>
   );
   return (
-    <Sheet class="fx" kicker="文件库" title={ws ? "我的文件" : "公共文件库"} actions={actions} tabs={tabsFor(ws ? "ws" : "pub", workdir)} search={search}
+    <Sheet class="fx" dock={filesDock.value && !workdir} kicker="文件库" title={ws ? "我的文件" : "公共文件库"} actions={actions} tabs={tabsFor(ws ? "ws" : "pub", workdir)} search={search}
       below={below} detail={!!s} onClose={() => closeOverlay()} onBack={back}>
       <div class="pane fx-list">
         <Crumbs />
@@ -176,7 +191,7 @@ function Trash() {
   const admin = me.value?.role === "admin";
   let body;
   if (trashError.value) body = <div class="err">{trashError.value}</div>;
-  else if (!d) body = <div class="empty">读取中…</div>;
+  else if (!d) body = <Skeleton rows={5} class="rows" />;
   else if (!d.items.length) body = <div class="fx-none"><span dangerouslySetInnerHTML={{ __html: orb(48) }} /><p class="fx-sub">回收站是空的。</p></div>;
   else body = (
     <>
@@ -188,7 +203,7 @@ function Trash() {
     </>
   );
   return (
-    <Sheet class="fx" kicker="文件库" title="回收站" tabs={tabsFor("trash", false)} onClose={() => closeOverlay()}>
+    <Sheet class="fx" dock={filesDock.value} kicker="文件库" title="回收站" tabs={tabsFor("trash", false)} onClose={() => closeOverlay()}>
       <div class="pane">{body}</div>
     </Sheet>
   );

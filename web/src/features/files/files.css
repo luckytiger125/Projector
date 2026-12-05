@@ -61,7 +61,7 @@
 
 /* ── 拖文件进窗口 ── */
 .px .dropzone { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; background: rgba(19, 31, 49, .34); pointer-events: none; animation: fade var(--d-slow) both; }
-.px .dz { border: 2px dashed var(--navy); border-radius: var(--r-2); padding: var(--s-12) var(--s-16); max-width: 92vw; text-align: center; background: var(--paper-2); box-shadow: var(--shadow-2); }
+.px .dz { border: 2px dashed var(--accent); border-radius: var(--r-2); padding: var(--s-12) var(--s-16); max-width: 92vw; text-align: center; background: var(--paper-2); box-shadow: var(--shadow-2); }
 .px .dz-t { font: 700 var(--t-20)/var(--lh-tight) var(--f-serif); margin-top: var(--s-3); }
 .px .dz p { color: var(--ink-3); font-size: var(--t-13); margin-top: var(--s-2); word-break: break-all; }
 
@@ -73,8 +73,8 @@
 .px .fx-card { border: 1px solid var(--hair-strong); border-radius: var(--r-1); padding: var(--s-3) var(--s-4); margin-top: var(--s-3); }
 .px .fx-card h5 { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; color: var(--ink-1); }
 .px .fx-chg { display: flex; align-items: center; gap: var(--s-2); padding: 5px 0; border-bottom: 1px solid var(--hair); }
-.px .fx-chg .fx-fp { flex: 1; min-width: 0; cursor: pointer; color: var(--navy); font-family: var(--f-mono); font-size: var(--t-13); word-break: break-all; border-bottom: 1px dotted var(--hair-strong); }
-.px .fx-chg .fx-fp:hover { border-bottom-color: var(--navy); }
+.px .fx-chg .fx-fp { flex: 1; min-width: 0; cursor: pointer; color: var(--accent); font-family: var(--f-mono); font-size: var(--t-13); word-break: break-all; border-bottom: 1px dotted var(--hair-strong); }
+.px .fx-chg .fx-fp:hover { border-bottom-color: var(--accent); }
 .px .fx-chg .btn { height: 26px; padding: 0 var(--s-2); }
 
 @media (max-width: 720px) {

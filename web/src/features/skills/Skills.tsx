@@ -15,6 +15,7 @@ import {
 import type { Submission } from "../../stores/skills";
 import { confirmBox, toast } from "../../stores/ui";
 import { openSkillFiles } from "./SkillFiles";
+import { Skeleton } from "../../components/Empty";
 
 const STATUS: Record<string, [string, string]> = { pending: ["待审核", "warn"], approved: ["已入库", "ok"], rejected: ["未通过", "red"] };
 
@@ -100,7 +101,7 @@ function List() {
         <SkillUpload needLog={false} onDone={(r) => { toast(`已提交技能 ${skillLabel(r)}，等管理员审核`, "ok"); void loadList(); }} />
 
         <h4 class="sk-h">我的提交</h4>
-        {subs === null ? <p class="empty">读取中…</p> : mine.length ? (
+        {subs === null ? <Skeleton rows={3} class="rows" /> : mine.length ? (
           <table class="ledger sk-ledger sk-subs">
             <thead><tr><th>名称</th><th>状态</th><th>更新说明</th><th>提交时间</th><th>管理员备注</th></tr></thead>
             <tbody>{mine.map((s) => <SubRow key={s.id} s={s} />)}</tbody>
@@ -139,7 +140,7 @@ function Detail({ name }: { name: string }) {
   if (!ready) {
     return (
       <Sheet class="sk" kicker="技能" title="技能详情" onClose={() => closeOverlay()} onBack={openList}>
-        <div class="pane"><div class="empty">读取中…</div></div>
+        <div class="pane"><Skeleton rows={6} /></div>
       </Sheet>
     );
   }

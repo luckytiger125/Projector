@@ -6,6 +6,7 @@ import { closeOverlay, overlayRoute } from "../../router";
 import { me } from "../../stores/auth";
 import { data, error, loadUsage, range, state } from "../../stores/usage";
 import type { UsageData, UsageRange } from "../../stores/usage";
+import { Skeleton } from "../../components/Empty";
 
 const RANGES: Array<[UsageRange, string]> = [["month", "本月"], ["last", "上月"], ["all", "全部"]];
 
@@ -67,7 +68,7 @@ export function UsageSheet() {
   const tabs: SheetTab[] = RANGES.map(([k, label]) => ({ key: k, label, on: range.value === k, onClick: () => { void loadUsage(k); } }));
   const d = data.value;
   let body;
-  if (state.value === "loading") body = <div class="empty">读取中…</div>;
+  if (state.value === "loading") body = <Skeleton rows={6} class="rows" />;
   else if (state.value === "error") body = <div class="empty">用量接口还没就绪：{error.value}</div>;
   else if (!d || !d.has_data) body = <div class="empty">还没有采集到用量</div>;
   else body = <Body d={d} />;

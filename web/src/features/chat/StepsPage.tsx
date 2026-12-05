@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../../lib/api";
 import { Sheet } from "../../components/Sheet";
 import { closeOverlay, overlayRoute } from "../../router";
+import { Skeleton } from "../../components/Empty";
 
 interface Step { kind: string; name?: string; text: string; error?: boolean }
 const LABEL: Record<string, string> = { user: "用户", assistant: "CLAUDE", thinking: "思考", tool_use: "调用工具", tool_result: "工具返回" };
@@ -25,7 +26,7 @@ export function StepsPage() {
   return (
     <Sheet kicker="记录" title="完整过程" note={data?.note || ""} onClose={() => closeOverlay()}>
       <div class="steps-body" ref={body}>
-        {!data && !err && <div class="empty">读取中…</div>}
+        {!data && !err && <Skeleton rows={6} />}
         {err && <div class="err">{err}</div>}
         {data && !data.steps.length && <div class="empty">没有记录</div>}
         {data?.steps.map((s, i) => (

@@ -1,0 +1,1 @@
+var e=e=>(e??0).toLocaleString(`zh-CN`,{minimumFractionDigits:2,maximumFractionDigits:2}),t=e=>e<24?`${e} 小时`:`${Math.floor(e/24)} 天 ${e%24} 小时`;export{e as n,t};

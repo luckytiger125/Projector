@@ -6,6 +6,7 @@ import { closeOverlay, overlayRoute } from "../../router";
 import { me } from "../../stores/auth";
 import { picked, pick, qrSvg, ready, urls } from "../../stores/mobile";
 import { toast } from "../../stores/ui";
+import { Skeleton } from "../../components/Empty";
 
 export function MobileSheet() {
   const r = overlayRoute.value;
@@ -15,7 +16,7 @@ export function MobileSheet() {
   return (
     <Sheet class="ac compact" kicker="Projector · 综合部工作台" title="在手机上打开" onClose={() => closeOverlay()}>
       <div class="pane">
-        {!ready.value ? <div class="empty">读取中…</div> : (
+        {!ready.value ? <Skeleton rows={4} /> : (
           <div class="ac-qr">
             <div class="ac-qrcard">
               <span dangerouslySetInnerHTML={{ __html: qrSvg.value }} />

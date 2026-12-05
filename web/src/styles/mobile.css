@@ -3,7 +3,9 @@
   .px .app { display: flex; flex-direction: column; }
   .px .rail { flex: none; flex-direction: row; height: 48px; padding: 0 var(--s-2) 0 var(--s-3); gap: var(--s-2); }
   .px .rail .seal { width: 26px; height: 26px; font-size: 14px; }
-  .px .rail .vert { writing-mode: horizontal-tb; font-size: var(--t-16); letter-spacing: .12em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .px .rail-nav, .px .rail-foot { display: none; }
+  .px .nav.m-nav { display: flex; }
+  .px .rail .vert { display: block; writing-mode: horizontal-tb; font-size: var(--t-16); letter-spacing: .12em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .px .rail .yr { display: none; }
   .px .rail .m-only { display: grid; color: var(--on-navy); width: var(--hit-touch); height: var(--hit-touch); }
   .px .rail .m-only:hover { background: rgba(242, 234, 214, .12); color: var(--on-navy); }
@@ -37,7 +39,7 @@
   .px .entry { grid-template-columns: 1fr; gap: var(--s-1); padding: var(--s-3) 0; }
   .px .entry .mg { text-align: left; border: 0; padding: 0; display: flex; align-items: baseline; gap: var(--s-2); }
   .px .entry .mg::after { display: none; }
-  .px .entry.user .bd { border-left: 2px solid var(--navy); padding-left: var(--s-3); }
+  .px .entry.user .bd { border-left: 2px solid var(--accent); padding-left: var(--s-3); }
   .px .slip { margin-left: 0; }
   .px .slip .acts .btn { flex: 1; height: var(--hit-touch); }
   .px .composer { padding: 0 var(--s-2) var(--s-2); }

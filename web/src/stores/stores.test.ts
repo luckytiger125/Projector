@@ -231,7 +231,7 @@ describe("提示条和主题", () => {
     expect(cycleTheme()).toBe("dark");
     expect(localStorage.getItem("theme")).toBe("dark");
     expect(cycleTheme()).toBe("auto");
-    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(document.documentElement.dataset.theme).toBe("light"); // auto 解析成系统偏好，jsdom 下是浅色
     expect(theme.value).toBe("auto");
   });
 });

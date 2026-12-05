@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { orb } from "../../lib/avatars";
 import { Icon } from "../../lib/icons";
-import { useOutsideClick } from "../../lib/hooks";
+import { useMenuKeys, useOutsideClick } from "../../lib/hooks";
 import { navigate, overlayRoute } from "../../router";
 import {
   askOf, askPick, askSetNote, askSetOther, askSetStep, askSubmit, current, currentSess, isAnswered, isMine, questions,
@@ -92,17 +92,19 @@ export function AskPanel() {
 // ---------- 技能选择 ----------
 function SkillPop({ close }: { close: () => void }) {
   const skills = mySkills.value;
+  const ref = useRef<HTMLDivElement>(null);
+  useMenuKeys(ref, close);
   return (
-    <div class="skill-pop" onClick={(e) => e.stopPropagation()}>
+    <div class="skill-pop" ref={ref} onClick={(e) => e.stopPropagation()}>
       {skills.length ? skills.map((s) => (
-        <div key={s.name} class="it" onClick={() => { skill.value = s.name; close(); document.getElementById("input")?.focus(); }}>
+        <div key={s.name} class="it" role="menuitem" onClick={() => { skill.value = s.name; close(); document.getElementById("input")?.focus(); }}>
           <span class="ii"><Icon name="puzzle" size={15} /></span>
           <div style="flex:1;min-width:0"><b>{skillLabel(s)} <span class="vtag">v{s.version || 1}</span></b><small>{s.description}</small></div>
-          <button class="icon-btn" title="详情和版本记录" onClick={(e) => { e.stopPropagation(); close(); navigate("/skills/" + encodeURIComponent(s.name)); }}><Icon name="history" size={15} /></button>
+          <button class="icon-btn" title="详情和版本记录" aria-label="详情和版本记录" tabIndex={-1} onClick={(e) => { e.stopPropagation(); close(); navigate("/skills/" + encodeURIComponent(s.name)); }}><Icon name="history" size={15} /></button>
         </div>
       )) : <div class="empty" style="padding:10px 12px">管理员还没给你分配技能。</div>}
       <div class="sep" />
-      <div class="it" onClick={() => { close(); navigate("/skills"); }}>
+      <div class="it" role="menuitem" onClick={() => { close(); navigate("/skills"); }}>
         <span class="ii"><Icon name="upload" size={15} /></span>
         <div><b>提交新技能</b><small>查看我的提交和审核状态</small></div>
       </div>

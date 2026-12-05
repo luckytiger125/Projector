@@ -91,11 +91,19 @@ function readTheme(): Theme {
 }
 export const theme = signal<Theme>(readTheme());
 
-/** 把主题写到 <html data-theme>；auto 时去掉属性，交给系统偏好 */
-export function applyTheme(mode: Theme = theme.value): void {
-  const root = document.documentElement;
-  if (mode === "light" || mode === "dark") root.dataset.theme = mode; else delete root.dataset.theme;
+const darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+/** 实际生效的主题：auto 按系统偏好解析成 light / dark */
+export function resolvedTheme(mode: Theme = theme.value): "light" | "dark" {
+  if (mode === "light" || mode === "dark") return mode;
+  return darkQuery?.matches ? "dark" : "light";
 }
+
+/** 把实际主题写到 <html data-theme>（auto 也解析好再写，CSS 只认 light / dark） */
+export function applyTheme(mode: Theme = theme.value): void {
+  document.documentElement.dataset.theme = resolvedTheme(mode);
+}
+// 跟随系统时，系统切换深浅色立刻跟上
+darkQuery?.addEventListener?.("change", () => { if (theme.value === "auto") applyTheme("auto"); });
 
 export function setTheme(mode: Theme): void {
   theme.value = mode;
@@ -109,6 +117,14 @@ export function cycleTheme(): Theme {
   setTheme(next);
   toast("主题：" + THEMES[next][0]);
   return next;
+}
+
+// ---------- 文件库停靠 ----------
+/** 文件库停在右侧（看文件时对话还能用），false = 铺满。只在宽屏生效，记在这台电脑上 */
+export const filesDock = signal(store.get("filesDock") !== "0");
+export function toggleFilesDock(): void {
+  filesDock.value = !filesDock.value;
+  store.set("filesDock", filesDock.value ? "1" : "0");
 }
 
 // ---------- 命令面板 ----------

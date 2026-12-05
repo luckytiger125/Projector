@@ -19,6 +19,8 @@
   --navy-soft: rgba(27, 42, 65, .07);
   --on-navy: #F2EAD6;
   --on-navy-dim: rgba(242, 234, 214, .56);
+  --rail-bg: var(--navy);       /* 左侧竖栏 */
+  --accent: var(--navy);        /* 链接、选中边框、焦点：深色下换成浅蓝，不能直接用 --navy 当文字色 */
   --vermilion: #C4452F;         /* 朱砂：只用在待确认、未读、危险操作 */
   --vermilion-soft: rgba(196, 69, 47, .09);
 
@@ -82,9 +84,46 @@
   --rail-w: 64px;
   --side-w: 272px;
   --col: 46rem;          /* 对话正文栏宽，约 72 个西文字符 */
-  --focus: 0 0 0 2px var(--paper-2), 0 0 0 4px var(--navy);
+  --focus: 0 0 0 2px var(--paper-2), 0 0 0 4px var(--accent);
 
   color-scheme: light;
+}
+
+/* 深色：夜里的旧纸。纸和墨对调，主色变成能当面的深蓝，文字强调用 --accent。
+   “跟随系统”由 stores/ui.ts 解析成 light / dark 写进 data-theme，所以这里只写一份。 */
+:root[data-theme="dark"] {
+  --paper-0: #16181C;
+  --paper-1: #1C1F24;
+  --paper-2: #23272D;
+  --paper-grid: rgba(236, 228, 208, .03);
+
+  --ink-1: #ECE4D0;
+  --ink-2: #C3BBA7;
+  --ink-3: #928B79;
+  --ink-4: #655F52;
+
+  --navy: #2C4163;
+  --navy-deep: #22344F;
+  --navy-soft: rgba(157, 183, 224, .10);
+  --on-navy: #F2EAD6;
+  --on-navy-dim: rgba(242, 234, 214, .6);
+  --rail-bg: #1F2D44;
+  --accent: #9DB7E0;
+  --vermilion: #E0705A;
+  --vermilion-soft: rgba(224, 112, 90, .14);
+
+  --ok: #74B6A2;
+  --ok-soft: rgba(116, 182, 162, .14);
+  --warn: #D9A84E;
+  --warn-soft: rgba(217, 168, 78, .14);
+
+  --hair: rgba(236, 228, 208, .11);
+  --hair-strong: rgba(236, 228, 208, .24);
+
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, .25), 0 6px 16px -8px rgba(0, 0, 0, .6);
+  --shadow-2: 0 2px 0 rgba(0, 0, 0, .2), 0 24px 56px -20px rgba(0, 0, 0, .75);
+
+  color-scheme: dark;
 }
 
 

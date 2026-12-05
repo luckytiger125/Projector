@@ -76,3 +76,45 @@
   .px .ledger td[data-l]::before { content: attr(data-l); }
   .px .ledger td.ctr { flex: 1 1 100%; justify-content: center; }
 }
+
+/* 停靠：宽屏时弹层停在右侧，主界面（对话）挤到左边照常能用；列表和预览像手机那样分两级 */
+@media (min-width: 1100px) {
+  .px { --dock-w: clamp(520px, 44vw, 760px); }
+  .px .veil.dock { left: auto; width: var(--dock-w); padding: 0; background: none; place-items: stretch; animation: none; }
+  .px .veil.dock .sheet { width: 100%; height: 100%; border: 0; border-left: 1px solid var(--hair-strong); border-radius: 0; box-shadow: -12px 0 32px -24px rgba(0, 0, 0, .45); animation: dockin var(--d-slow) var(--ease) both; }
+  .px:has(> .veil.dock) .app { margin-right: var(--dock-w); transition: margin var(--d-slow) var(--ease); }
+  .px .veil.dock .sheet-head { padding: var(--s-4) var(--s-5) 0; }
+  .px .veil.dock .sheet-head h3 { font-size: var(--t-20); }
+  .px .veil.dock .sheet-bar { margin: var(--s-2) var(--s-5) 0; }
+  .px .veil.dock .sheet-bar .searchbox { width: 180px; }
+  .px .veil.dock .pane { padding: var(--s-4) var(--s-5); }
+  .px .veil.dock .sheet-head .tools .btn { padding: 0 var(--s-2); }
+  .px .veil.dock .sheet-head .tools .btn .lb { display: none; }
+  .px .veil.dock .sheet-body:not(.m-detail) > .pane.preview { display: none; }
+  .px .veil.dock .sheet-body.m-detail > .pane:not(.preview) { display: none; }
+  .px .veil.dock .sheet-body > .pane.preview { flex: 1; border: 0; }
+  .px .veil.dock .sheet.m-detail .m-back { display: grid; }
+}
+/* 屏幕不够宽时，停靠期间收起值班目录，给对话留地方 */
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .px:has(> .veil.dock) .app { grid-template-columns: var(--rail-w) 0 minmax(0, 1fr); }
+  .px:has(> .veil.dock) .side { visibility: hidden; overflow: hidden; border: 0; }
+}
+/* 窄屏上没有停靠，切换按钮也不显示 */
+@media (max-width: 1099px) { .px .fx-dock { display: none; } }
+@keyframes dockin { from { transform: translateX(24px); opacity: 0; } }
+
+/* ── 空状态、加载占位（components/Empty.tsx） ── */
+.px .empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); padding: var(--s-8) var(--s-4); text-align: center; color: var(--ink-3); }
+.px .empty-state .es-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--navy-soft); color: var(--accent); margin-bottom: var(--s-1); }
+.px .empty-state .es-t { font: 600 var(--t-14) var(--f-serif); letter-spacing: .04em; color: var(--ink-2); }
+.px .empty-state .es-h { font-size: var(--t-12); max-width: 26em; line-height: 1.6; }
+.px .empty-state .btn { margin-top: var(--s-2); }
+.px .empty-state.compact { padding: var(--s-5) var(--s-2); gap: var(--s-1); }
+.px .empty-state.compact .es-ic { width: 32px; height: 32px; }
+.px .empty-state.compact .es-t { font: var(--t-13) var(--f-sans); }
+.px .skel { display: grid; gap: var(--s-3); padding: var(--s-4) var(--s-2); }
+.px .skel i { display: block; height: 12px; border-radius: var(--r-1); background: linear-gradient(90deg, var(--navy-soft) 0, var(--hair-strong) 40%, var(--navy-soft) 80%); background-size: 300% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.px .skel.rows i { height: 28px; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .px .skel i { animation: none; } }

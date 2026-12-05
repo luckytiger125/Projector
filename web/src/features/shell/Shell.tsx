@@ -4,7 +4,7 @@ import { changePassword, pickAvatar } from "../account/dialogs";
 import { avatarEl } from "../../lib/avatars";
 import { isMac } from "../../lib/desktop";
 import { hm, pad, sessStatus } from "../../lib/format";
-import { useOutsideClick } from "../../lib/hooks";
+import { useMenuKeys, useOutsideClick } from "../../lib/hooks";
 import { Icon } from "../../lib/icons";
 import type { Session } from "../../lib/types";
 import { back, mainRoute, navigate, route } from "../../router";
@@ -16,13 +16,38 @@ import { freshIds } from "../../stores/attention";
 import { lastKbPath, kbCount } from "../../stores/kb";
 import {
   createGroup, currentSection, deleteGroup, groups, moveToGroup, query, renameGroup, renameSessionById, sections, selectSection,
-  sectionName, todayCount, toggleGroup, userGroups,
+  sectionName, sessionsLoaded, todayCount, toggleGroup, userGroups,
 } from "../../stores/sessions";
 import type { SessionGroup } from "../../stores/sessions";
 import type { ComponentChildren } from "preact";
 import { THEMES, confirmBox, cycleTheme, paletteOpen, promptBox, theme, toast } from "../../stores/ui";
 import { loc } from "../../router";
+import { EmptyState, Skeleton } from "../../components/Empty";
 
+
+// ---------- 主入口：桌面在竖栏里竖排，手机在值班目录里横排 ----------
+function NavItems() {
+  const m = mainRoute.value;
+  const r = route.value.name;
+  const home = (m.name === "home" || m.name === "board") && r !== "files";
+  const on = (yes: boolean) => (yes ? "on" : "");
+  const kb = kbCount.value;
+  const item = (yes: boolean, icon: string, label: string, go: () => void, cnt?: number) => (
+    <a class={on(yes)} href="#" title={label} aria-current={yes ? "page" : undefined}
+      onClick={(e) => { e.preventDefault(); go(); }}>
+      <Icon name={icon} size={18} /><span class="lb">{label}</span>{cnt ? <span class="cnt">{cnt}</span> : null}
+    </a>
+  );
+  return (
+    <>
+      {item(home, "chat", "值班板", () => navigate("/", { force: true }))}
+      {item(r === "files", "folder", "文件库", () => navigate("/files"))}
+      {item(r === "kb", "book", "知识库", () => navigate(lastKbPath.value), kb)}
+      {regAccess.value.manager && item(r === "reg", "steps", "登记看板", () => navigate("/reg"))}
+      {isAdmin.value && item(r === "admin", "users", "管理后台", () => navigate("/admin/users"))}
+    </>
+  );
+}
 
 // ---------- 竖栏（手机上是顶栏） ----------
 export function Rail({ level2 }: { level2: boolean }) {
@@ -30,12 +55,19 @@ export function Rail({ level2 }: { level2: boolean }) {
     const st = loc.value.state;
     if (st.app && st.idx > 0) back(); else navigate("/");
   };
+  const th = THEMES[theme.value];
   return (
     <aside class="rail">
       {level2 && <button class="icon-btn m-only" title="返回" aria-label="返回" onClick={goBack}><Icon name="chevL" size={20} /></button>}
-      <span class="seal">值</span>
+      <span class="seal" title="综合部工作台">值</span>
       <span class="vert">综合部工作台</span>
-      <span class="yr">PROJECTOR · {new Date().getFullYear()}</span>
+      <nav class="rail-nav" aria-label="主入口"><NavItems /></nav>
+      <div class="rail-foot">
+        <button class="icon-btn" title={"主题：" + th[0] + "（点击切换）"} aria-label={"主题：" + th[0]} onClick={() => { cycleTheme(); }}>
+          <Icon name={th[1]} size={18} />
+        </button>
+        <span class="yr">{new Date().getFullYear()}</span>
+      </div>
       <button class="icon-btn m-only" title="搜索" aria-label="搜索" onClick={() => { paletteOpen.value = true; }}><Icon name="search" size={20} /></button>
     </aside>
   );
@@ -52,6 +84,13 @@ export function MobileTabs() {
   );
 }
 
+// ---------- 下拉菜单外壳：带键盘操作（lib/hooks 的 useMenuKeys） ----------
+function MenuBox({ class: cls, close, children }: { class: string; close: () => void; children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useMenuKeys(ref, close);
+  return <div ref={ref} class={cls} onClick={(e) => e.stopPropagation()}>{children}</div>;
+}
+
 // ---------- 分区选择 ----------
 function SectionBar() {
   const [open, setOpen] = useState(false);
@@ -66,13 +105,13 @@ function SectionBar() {
   );
   return (
     <div class="sec-bar" ref={ref}>
-      <button class="sec-btn" type="button" onClick={() => setOpen(!open)}>分区 · <b>{sectionName(cur)}</b></button>
+      <button class="sec-btn" type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>分区 · <b>{sectionName(cur)}</b></button>
       {open && (
-        <div class="sec-pop">
+        <MenuBox class="sec-pop" close={() => setOpen(false)}>
           {item(null, "全部")}
           {item(0, "未分类")}
           {sections.value.filter((s) => !s.archived).map((s) => item(s.id, s.name, s.my_session_count ?? s.session_count))}
-        </div>
+        </MenuBox>
       )}
     </div>
   );
@@ -113,7 +152,7 @@ function RowMenu({ s, close }: { s: Session; close: () => void }) {
   };
   const ugs = userGroups.value;
   return (
-    <div class="row-menu" onClick={(e) => e.stopPropagation()}>
+    <MenuBox class="row-menu" close={close}>
       <button onClick={go(() => askRenameSession(s))}><Icon name="edit" size={15} />重命名</button>
       <div class="rm-h">移到分组</div>
       {ugs.map((g) => (
@@ -126,7 +165,7 @@ function RowMenu({ s, close }: { s: Session; close: () => void }) {
       {s.group_id ? <button onClick={go(() => moveToGroup(String(s.id), 0).catch(err))}><Icon name="x" size={15} />移出分组</button> : null}
       <hr />
       <button class="danger" onClick={go(del)}><Icon name="trash" size={15} />删除</button>
-    </div>
+    </MenuBox>
   );
 }
 
@@ -147,7 +186,7 @@ function SessRow({ s }: { s: Session }) {
       <span class="tm">{hm(s.updated)}</span>
       {mine && (
         <span class="acts">
-          <button class="icon-btn" title="更多：重命名、移到分组、删除" aria-label="更多" aria-expanded={menu}
+          <button class="icon-btn" title="更多：重命名、移到分组、删除" aria-label="更多" aria-haspopup="menu" aria-expanded={menu}
             onClick={(e) => { e.stopPropagation(); setMenu(!menu); }}><Icon name="more" size={15} /></button>
         </span>
       )}
@@ -214,7 +253,7 @@ function UserMenu({ close }: { close: () => void }) {
   const th = THEMES[theme.value];
   const go = (fn: () => void) => () => { close(); fn(); };
   return (
-    <div class="user-menu" onClick={(e) => e.stopPropagation()}>
+    <MenuBox class="user-menu" close={close}>
       <button onClick={go(() => pickAvatar())}><Icon name="user" size={16} />更换头像</button>
       <button onClick={go(() => navigate("/skills"))}><Icon name="puzzle" size={16} />我的技能</button>
       <button onClick={go(() => navigate("/usage"))}><Icon name="steps" size={16} />我的用量</button>
@@ -224,7 +263,7 @@ function UserMenu({ close }: { close: () => void }) {
       <button onClick={go(() => { cycleTheme(); })}><Icon name={th[1]} size={16} />主题：{th[0]}</button>
       <button onClick={go(() => changePassword())}><Icon name="key" size={16} />修改密码</button>
       <button onClick={go(async () => { if (await confirmBox({ title: "退出登录", message: "退出登录？", ok: "退出登录" })) await logout(); })}><Icon name="logout" size={16} />退出登录</button>
-    </div>
+    </MenuBox>
   );
 }
 
@@ -241,7 +280,7 @@ function UserCard() {
         <div class="nm">{u.display_name}</div>
         <div class="rl">{u.role === "admin" ? <span class="tag">管理员</span> : "@" + u.username}</div>
       </div>
-      <button class="icon-btn" title="账号菜单" aria-label="账号菜单" aria-expanded={open}><Icon name="chevD" size={16} /></button>
+      <button class="icon-btn" title="账号菜单" aria-label="账号菜单" aria-haspopup="menu" aria-expanded={open}><Icon name="chevD" size={16} /></button>
       {open && <UserMenu close={() => setOpen(false)} />}
     </div>
   );
@@ -249,13 +288,8 @@ function UserCard() {
 
 // ---------- 值班目录 ----------
 export function Sidebar() {
-  const m = mainRoute.value;
   const q = query.value.trim();
   const list = groups.value;
-  const home = m.name === "home" || m.name === "board";
-  const r = route.value.name;
-  const on = (n: string) => (r === n ? " on" : "");
-  const kb = kbCount.value;
   const newSession = () => { resetComposer(); navigate("/s/new"); };
   return (
     <aside class="side" id="side">
@@ -270,21 +304,17 @@ export function Sidebar() {
         </label>
         <SectionBar />
       </div>
-      <nav class="nav">
-        <a class={home && r !== "files" ? "on" : ""} onClick={() => navigate("/", { force: true })}><Icon name="chat" size={18} />值班板</a>
-        <a class={on("files")} onClick={() => navigate("/files")}><Icon name="folder" size={18} />文件库</a>
-        <a class={on("kb")} onClick={() => navigate(lastKbPath.value)}><Icon name="book" size={18} />知识库{kb ? <span class="cnt">{kb}</span> : null}</a>
-        {regAccess.value.manager && <a class={on("reg")} onClick={() => navigate("/reg")}><Icon name="steps" size={18} />登记看板</a>}
-        {isAdmin.value && <a class={on("admin")} onClick={() => navigate("/admin/users")}><Icon name="users" size={18} />管理后台</a>}
-      </nav>
+      <nav class="nav m-nav" aria-label="主入口"><NavItems /></nav>
       <div class="side-list">
         <div class="side-list-tools">
           <button class="btn ghost sm" type="button" title="新建一个只有你看得到的分组，用来整理会话" onClick={() => void askNewGroup()}>
             <Icon name="group" size={14} />新建分组
           </button>
         </div>
-        {list.length === 0 && (
-          <div class="empty">{q ? "没有匹配的会话" : currentSection.value === null ? "还没有会话" : "这个分区还没有会话，新建一个。"}</div>
+        {list.length === 0 && !q && !sessionsLoaded.value && <Skeleton rows={6} class="rows" />}
+        {list.length === 0 && (q || sessionsLoaded.value) && (
+          q ? <EmptyState compact icon="search" title="没有匹配的会话" hint="换个词，或清空搜索框" />
+            : <EmptyState compact icon="chat" title={currentSection.value === null ? "还没有会话" : "这个分区还没有会话"} action={{ label: "新会话", icon: "plus", onClick: newSession }} />
         )}
         {list.map((g, i) => {
           const firstTime = !g.group && (i === 0 || !!list[i - 1].group);

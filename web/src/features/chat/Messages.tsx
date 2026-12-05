@@ -15,6 +15,7 @@ import { showFiles } from "../../stores/files";
 import { distill as distillNow } from "../kb/actions";
 import { roots } from "../../stores/roots";
 import { toast } from "../../stores/ui";
+import { Starter } from "./Starter";
 
 
 // ---------- 滚动：贴底跟随、加载更早时保持位置 ----------
@@ -283,7 +284,7 @@ export function MessageList() {
   return (
     <div class="msgs" ref={ref} onScroll={onScroll} onClick={onClick}>
       <div class="col">
-        {empty && !loading.value && <div class="entry-empty">还没有记录。写下要交给 Claude 的事，发送后从这里开始。</div>}
+        {empty && !loading.value && <Starter />}
         {hasMore.value && (
           <button class="btn ghost sm older" disabled={st === "loading"}
             onClick={() => { olderState.value = ""; void older(); }}>

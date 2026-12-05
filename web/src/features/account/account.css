@@ -22,7 +22,7 @@
 
 /* 二维码 */
 .px .ac-qr { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.px .ac-qrcard { position: relative; padding: var(--s-4); background: var(--paper-2); border: 1px solid var(--hair-strong); border-top: 3px solid var(--navy); border-radius: var(--r-2); box-shadow: var(--shadow-1); }
+.px .ac-qrcard { position: relative; padding: var(--s-4); background: var(--paper-2); border: 1px solid var(--hair-strong); border-top: 3px solid var(--accent); border-radius: var(--r-2); box-shadow: var(--shadow-1); }
 .px .ac-qrcard svg { display: block; width: 228px; height: 228px; }
 .px .ac-qrcard .ac-orb { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; }
 .px .ac-qrurl { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-4); font: 500 var(--t-14) var(--f-mono); word-break: break-all; }
@@ -40,7 +40,7 @@
 .px .ac-ava-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-3); padding-bottom: var(--s-2); }
 .px .ac-ava { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--s-3) var(--s-1) var(--s-2); border: 1px solid transparent; border-radius: var(--r-2); font-size: var(--t-13); color: var(--ink-2); animation: lift var(--d-slow) var(--ease) both; transition: background var(--d-fast), transform var(--d-fast) var(--ease); }
 .px .ac-ava:hover { background: var(--navy-soft); transform: translateY(-2px); }
-.px .ac-ava.on { border-color: var(--navy); background: var(--navy-soft); color: var(--ink-1); font-weight: 600; }
+.px .ac-ava.on { border-color: var(--accent); background: var(--navy-soft); color: var(--ink-1); font-weight: 600; }
 .px .ac-ava > span { display: inline-flex; }
 .px .ac-ava .ava { box-shadow: none; background: none; border-radius: 50%; }
 .px .ac-form { display: flex; flex-direction: column; gap: var(--s-2); }

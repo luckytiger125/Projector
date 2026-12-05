@@ -1,18 +1,18 @@
 // 值班板：待处理、今日会话、今日知识库。
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../../lib/api";
-import { fmtCost, fmtDuration, fmtTok, hm, pad, baseName, sessStatus } from "../../lib/format";
+import { fmtCost, fmtDuration, fmtTok, hm, pad, baseName, sessStatus, shortPath } from "../../lib/format";
 import { Icon } from "../../lib/icons";
 import type { Session } from "../../lib/types";
 import { navigate } from "../../router";
 import { me, token } from "../../stores/auth";
 import { conn } from "../../stores/events";
-import { kbToday, openNote } from "../../stores/kb";
+import { kbToday, lastKbPath, openNote } from "../../stores/kb";
 import { roots } from "../../stores/roots";
 import { currentSection, sectionMatch, sessionSectionName, sessions } from "../../stores/sessions";
+import { EmptyState } from "../../components/Empty";
 
 interface UsageMeta { input: string; output: string; cache: string; turns: string; cost: string }
-const EMPTY: UsageMeta = { input: "尚未入账", output: "尚未入账", cache: "尚未入账", turns: "尚未入账", cost: "尚未入账" };
 
 function Card({ s }: { s: Session }) {
   const [label, cls] = sessStatus(s);
@@ -30,9 +30,10 @@ function Card({ s }: { s: Session }) {
 }
 
 export function Board() {
-  const [usage, setUsage] = useState<UsageMeta>(EMPTY);
+  const [usage, setUsage] = useState<UsageMeta | null>(null);
   useEffect(() => {
-    // 用量接口没就绪时保留“尚未入账”
+    // 还没有用量记录时不显示那几行，只留一句“还没有记录”
+    setUsage(null);
     api("/api/usage/me").then((d) => {
       if (!d.has_data) return;
       const t = d.total || {};
@@ -56,18 +57,18 @@ export function Board() {
   const d = new Date();
   const root = roots.value[0] || "";
   const connected = conn.value === "open";
+  // 工作目录很长：只显示最后两级，悬停看全名
+  const rootShort = root ? (shortPath(root, roots.value) || root).split(/[\\/]/).filter(Boolean).slice(-2).join("/") : "—";
   const facts: Array<[string, string, string?]> = [
     ["日期", `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`],
-    ["输入", usage.input],
     ["值守", me.value ? me.value.display_name : "—"],
-    ["输出", usage.output],
     ["服务器", location.host],
-    ["缓存", usage.cache],
-    ["工作目录", root || "—", root],
-    ["轮次", usage.turns],
+    ["工作目录", rootShort, root],
     ["状态", connected ? "已连接" : token.value ? "重新连接中" : "—"],
-    ["费用", usage.cost],
   ];
+  const usageFacts: Array<[string, string]> = usage
+    ? [["输入", usage.input], ["输出", usage.output], ["缓存", usage.cache], ["轮次", usage.turns], ["费用", usage.cost]]
+    : [];
   const kb = kbToday.value;
   return (
     <section class="board">
@@ -77,22 +78,31 @@ export function Board() {
           <h1>{title}</h1>
           <p class="sub">{sub}</p>
         </div>
-        <dl class="facts">
-          {facts.map(([k, v, tip]) => (
-            <div key={k}><dt>{k}</dt><dd title={tip} style={k === "状态" && connected ? "color:var(--ok)" : undefined}>{v}</dd></div>
-          ))}
-        </dl>
+        <div class={"facts-wrap" + (usage ? "" : " one")}>
+          <dl class="facts">
+            {facts.map(([k, v, tip]) => (
+              <div key={k}><dt>{k}</dt><dd title={tip} class={k === "状态" && connected ? "ok" : undefined}>{v}</dd></div>
+            ))}
+          </dl>
+          {usage ? (
+            <dl class="facts">
+              {usageFacts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+          ) : (
+            <a class="facts-none" href="/usage" onClick={(e) => { e.preventDefault(); navigate("/usage"); }}>用量 · 还没有记录</a>
+          )}
+        </div>
       </header>
       <div class="cols">
         <section>
           <div class="sec-h"><span class="n">01</span><span class="t">待处理</span><span class="c">{queue.length}</span></div>
-          {queue.length ? queue.map((s) => <Card key={s.id} s={s} />) : <div class="empty">没有待确认的操作</div>}
+          {queue.length ? queue.map((s) => <Card key={s.id} s={s} />) : <EmptyState compact icon="check" title="没有待确认的操作" hint="Claude 要动文件或运行命令时，会在这里等你点头。" />}
         </section>
         <section>
           <div class="sec-h"><span class="n">02</span><span class="t">今日会话</span><span class="c">{todays.length}</span></div>
           {active.map((s) => <Card key={s.id} s={s} />)}
           {done.length > 0 && <div class="empty">已完成 {done.length}</div>}
-          {!todays.length && <div class="empty">今天还没有会话</div>}
+          {!todays.length && <EmptyState compact icon="chat" title="今天还没有会话" action={{ label: "新会话", icon: "plus", onClick: () => navigate("/s/new") }} />}
         </section>
         <section>
           <div class="sec-h"><span class="n">03</span><span class="t">今日知识库</span><span class="c">{kb.length}</span></div>
@@ -103,7 +113,7 @@ export function Board() {
                 <div class="ft"><span>{r.type || r.note || "知识库"}</span><span>{typeof r.created === "number" ? hm(r.created) : ""}</span></div>
               </a>
             ))
-            : <div class="empty">今天还没有新增知识库内容</div>}
+            : <EmptyState compact icon="book" title="今天还没有新增知识库内容" action={{ label: "打开知识库", icon: "book", onClick: () => navigate(lastKbPath.value) }} />}
         </section>
       </div>
     </section>

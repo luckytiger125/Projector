@@ -94,6 +94,7 @@ describe("消息列表：流式输出只更新正在变的那一条", () => {
     chat.current.value = "a";
     render(<MessageList />, host);
     await tick();
-    expect(host.textContent).toContain("还没有记录。写下要交给 Claude 的事，发送后从这里开始。");
+    expect(host.textContent).toContain("今天要交给 Claude 什么事？");
+    expect(host.querySelectorAll(".st-card").length).toBe(4);
   });
 });

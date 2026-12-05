@@ -105,7 +105,7 @@
 .px .errbox { display: flex; gap: var(--s-3); padding: var(--s-3) var(--s-4); color: var(--vermilion); background: var(--vermilion-soft); border: 1px solid var(--vermilion); border-radius: var(--r-1); white-space: pre-wrap; }
 .px .md { word-break: break-word; }
 .px .md > :first-child { margin-top: 0; }
-.px .md a { color: var(--navy); }
+.px .md a { color: var(--accent); }
 .px .md blockquote { margin: var(--s-3) 0; padding: 2px var(--s-3); border-left: 2px solid var(--hair-strong); color: var(--ink-2); }
 .px .md h1, .px .md h2 { font: 700 var(--t-20) var(--f-serif); margin-top: var(--s-5); }
 .px .md ol { padding-left: 1.4em; }
@@ -122,17 +122,17 @@
 .px .chip.ref:hover { border-color: var(--ink-1); }
 .px .chip.skill { background: var(--navy-soft); border-color: transparent; }
 .px .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
-.px .md a.fchip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; padding: 0 var(--s-2); background: var(--navy-soft); color: var(--navy); border: 0; border-radius: var(--r-1); font-size: .92em; cursor: pointer; text-decoration: none; }
+.px .md a.fchip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; padding: 0 var(--s-2); background: var(--navy-soft); color: var(--accent); border: 0; border-radius: var(--r-1); font-size: .92em; cursor: pointer; text-decoration: none; }
 .px .md a.fchip:hover { background: var(--hair); }
 .px .md a.fchip i { width: 8px; height: 8px; border-radius: 2px; }
 .px .md a.fpath { font-family: var(--f-mono); font-size: .9em; cursor: pointer; }
 .px .slip .del { color: var(--vermilion); }
 .px .slip .add { color: var(--ok); }
 .px .slip pre { max-height: 240px; overflow: auto; }
-.px .cbox.running { border-color: var(--navy); animation: runpulse 1.8s ease-in-out infinite; }
+.px .cbox.running { border-color: var(--accent); animation: runpulse 1.8s ease-in-out infinite; }
 @keyframes runpulse { 50% { box-shadow: var(--shadow-1), 0 0 0 3px var(--navy-soft); } }
 .px .cbox textarea { max-height: 260px; }
-.px .tbtn.on { color: var(--navy); background: var(--navy-soft); }
+.px .tbtn.on { color: var(--accent); background: var(--navy-soft); }
 .px .send:disabled { opacity: .4; cursor: default; transform: none; }
 .px .send.stop { margin-right: var(--s-1); }
 .px .send.stop svg { display: none; }
@@ -151,7 +151,7 @@
 .px .ask .hd .ttl { display: inline-flex; }
 .px .ask .steps-nav { margin-left: auto; display: inline-flex; gap: var(--s-1); flex-wrap: wrap; }
 .px .ask .steps-nav button { font: 500 var(--t-12) var(--f-sans); color: var(--on-navy-dim); padding: 0 var(--s-2); height: 22px; display: inline-flex; align-items: center; gap: 4px; border-radius: var(--r-1); }
-.px .ask .steps-nav button.on { background: var(--on-navy); color: var(--navy); }
+.px .ask .steps-nav button.on { background: var(--on-navy); color: var(--accent); }
 .px .ask .steps-nav button.done { color: var(--on-navy); }
 .px .ask .q small { font: 400 var(--t-12) var(--f-sans); color: var(--ink-3); margin-left: var(--s-2); }
 .px .ask .opt.other { align-items: center; cursor: text; }
@@ -166,7 +166,7 @@
 .px .step { border-left: 2px solid var(--hair-strong); padding: var(--s-1) 0 var(--s-1) var(--s-3); animation: rise var(--d-slow) var(--ease) both; }
 .px .step .k { font: 600 11px var(--f-mono); letter-spacing: .12em; color: var(--ink-3); }
 .px .step pre { white-space: pre-wrap; word-break: break-word; font: 13px/1.6 var(--f-mono); color: var(--ink-1); max-height: 320px; overflow: auto; margin-top: 2px; }
-.px .step.user { border-left-color: var(--navy); }
+.px .step.user { border-left-color: var(--accent); }
 .px .step.assistant { border-left-color: var(--ok); }
 .px .step.thinking pre { color: var(--ink-3); font-style: italic; }
 .px .step.tool_result pre { color: var(--ink-2); }
@@ -213,3 +213,4 @@
   .px .board { padding: var(--s-8) var(--s-6); }
   .px .chat-head, .px .msgs, .px .composer { padding-left: var(--s-5); padding-right: var(--s-5); }
 }
+.px .skill-pop .it:focus { background: var(--navy-soft); outline: none; }

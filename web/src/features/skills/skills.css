@@ -36,7 +36,7 @@
 
 /* 详情 */
 .px .sk-head { display: flex; gap: var(--s-4); align-items: flex-start; margin: var(--s-2) 0 var(--s-4); }
-.px .sk-head .big { width: 52px; height: 52px; border-radius: var(--r-2); display: grid; place-items: center; background: var(--navy-soft); color: var(--navy); flex: none; }
+.px .sk-head .big { width: 52px; height: 52px; border-radius: var(--r-2); display: grid; place-items: center; background: var(--navy-soft); color: var(--accent); flex: none; }
 .px .sk-head h3 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); font: 700 var(--t-20)/var(--lh-tight) var(--f-serif); }
 .px .sk-head p { margin-top: var(--s-1); color: var(--ink-2); font-size: var(--t-13); }
 .px .sk-acts { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-bottom: var(--s-4); }

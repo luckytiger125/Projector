@@ -13,6 +13,7 @@ import { SectionsTab } from "./Sections";
 import { SettingsTab } from "./Settings";
 import { UsageTab } from "./Usage";
 import { UsersTab } from "./Users";
+import { Skeleton } from "../../components/Empty";
 
 const TABS: Array<[AdminTab, string]> = [
   ["users", "用户"], ["chats", "聊天记录"], ["library", "技能库"], ["review", "待审核"],
@@ -45,7 +46,7 @@ export function AdminSheet() {
   const sid = r.tab === "chats" ? r.session : undefined;
   const ready = state.value === "ok";
   let body;
-  if (state.value === "loading") body = <div class="empty">读取中…</div>;
+  if (state.value === "loading") body = <Skeleton rows={6} class="rows" />;
   else if (state.value === "error") body = <div class="ad-err">{error.value}</div>;
   return (
     <Sheet class="ad" kicker="Projector · 综合部工作台" title="管理后台" tabs={tabs} onClose={() => closeOverlay()}
