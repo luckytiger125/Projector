@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>样稿 · 登记看板</title>
+<link rel="stylesheet" href="reg.css">
+<script src="data.js"></script>
+</head>
+<body class="dash">
+<div class="dash-app">
+  <aside class="rail">
+    <span class="seal">值</span>
+    <span class="vert">综合部工作台</span>
+    <span class="yr">PROJECTOR · 2026</span>
+  </aside>
+  <main class="dash-main">
+    <nav class="dash-tabs" id="tabs"></nav>
+    <section class="dash-body" id="body"></section>
+  </main>
+</div>
+<div id="modal"></div>
+
+<script>
+// 看板样稿：数据都是假的，页签用地址后面的 #car、#sup 等切换，#qr 打开二维码
+const $ = id => document.getElementById(id);
+const late = CARS.filter(c => c.out && hoursSince(c.out.since) >= 48);
+const low = SUPPLIES.filter(s => s.left < 5);
+const lowCards = CARDS.filter(c => c.bal < 500);
+const ARC_OUT = [
+  { who: "王敏", dept: "综合管理部", year: 2023, title: "城中村改造一期 施工合同", no: "CC-2023-HT-017", from: "2026-11-20", due: "2026-12-20" },
+  { who: "王敏", dept: "综合管理部", year: 2024, title: "文创园项目 竣工验收资料", no: "WC-2024-YS-004", from: "2026-11-28", due: "2026-12-12" },
+  { who: "刘洋", dept: "成本合约部", year: 2022, title: "气象保障基地 结算书", no: "QX-2022-JS-002", from: "2026-11-02", due: "2026-12-01", late: 4 },
+  { who: "赵静", dept: "财务管理部", year: 2025, title: "2025 年度财务凭证（第 7 册）", no: "CW-2025-PZ-007", from: "2026-12-01", due: "2026-12-15" },
+  { who: "黄磊", dept: "工程管理部", year: 2021, title: "文创园项目 地勘报告", no: "WC-2021-KC-001", from: "2026-11-25", due: "2026-12-09" },
+];
+const BANS = [
+  { who: "李强", kind: "车辆", why: "粤LT956A 超过 48 小时未归还", until: "归还后 3 天", live: true },
+  { who: "陈晓", kind: "档案", why: "《2022 年度财务凭证（第 3 册）》逾期 6 天归还", until: "2026-12-28" },
+  { who: "吴昊", kind: "车辆", why: "粤LF85676 超时 7 小时归还", until: "2026-12-06" },
+];
+const SEALS = [
+  ["12-05 09:40", "城创公司", "公司公章", "—", "综合管理部", "王敏", "文创园项目 施工合同补充协议", 3, "周总"],
+  ["12-05 09:12", "城创公司", "项目章", "城中村项目章", "工程管理部", "刘洋", "城中村项目 监理例会纪要", 2, "黄经理"],
+  ["12-04 16:30", "城联公司", "公司公章", "—", "经营管理部", "赵静", "城联-片区更新 投标文件", 6, "周总"],
+  ["12-04 11:05", "城创公司", "项目章", "气象保障基地项目章", "质安管理部", "吴昊", "安全检查整改回复", 1, "陈经理"],
+  ["12-03 15:20", "城创公司", "公司公章", "—", "财务管理部", "周婷", "银行对账确认函", 2, "周总"],
+  ["12-03 10:02", "城联公司", "项目章", "城联-市政配套项目章", "工程管理部", "黄磊", "市政配套 进度款申请", 4, "黄经理"],
+  ["12-02 14:48", "城创公司", "项目章", "文创园项目章", "成本合约部", "张伟", "文创园 签证单", 5, "陈经理"],
+];
+const FEED = [
+  ["10:12", "加油", "黄磊 · 粤LL6R08 加油 200.00 元，卡 1124 剩 356.20"],
+  ["09:40", "印章", "王敏 · 城创公司 公司公章 3 份"],
+  ["09:31", "物资", "赵静（财务管理部）· 黑字笔（0.5）× 2、红笔 × 1"],
+  ["09:12", "印章", "刘洋 · 城中村项目章 2 份"],
+  ["08:55", "档案", "黄磊 · 归还《文创园项目 施工图会审纪要》"],
+  ["08:40", "物资", "周婷（管理层）· 笔记本（管理层）× 2"],
+  ["07:18", "领车", "王敏 · 粤L9KU92 · 城中村项目踏勘"],
+];
+const DEPT_USE = [["工程管理部", 46], ["综合管理部", 31], ["经营管理部", 24], ["财务管理部", 19], ["成本合约部", 15], ["质安管理部", 12], ["管理层", 8]];
+
+const TABS = [
+  ["home", "总览", late.length + ARC_OUT.filter(a => a.late).length + low.length + lowCards.length],
+  ["car", "车辆", late.length], ["sup", "物资", low.length], ["fuel", "油卡", lowCards.length], ["arc", "档案", ARC_OUT.filter(a => a.late).length], ["seal", "印章", 0],
+];
+let tab = startView("home");
+
+const head = (k, h, sub, tools) => `<header class="dash-head"><div><div class="kicker"><span>登记看板 · ${k}</span></div><h1>${h}</h1><p class="sub">${sub}</p></div><div class="tools">${tools || ""}</div></header>`;
+const range = `<select class="input"><option>本月 · 2026-12</option><option>上月</option><option>本年</option><option>自定义…</option></select>`;
+const xls = label => `<button class="btn"><span class="ic s i-dl"></span>${label || "导出 Excel"}</button>`;
+const sec = (n, t, c, tools) => `<div class="sec-h"><span class="n">${n}</span><span class="t">${t}</span>${c !== undefined ? `<span class="c">${c}</span>` : ""}${tools ? `<span class="sec-tools">${tools}</span>` : ""}</div>`;
+const stat = (k, v, u, d, red) => `<div class="stat ${red ? "red" : ""}"><div class="k">${k}</div><div class="v">${v}${u ? `<small>${u}</small>` : ""}</div><div class="d">${d || "&nbsp;"}</div></div>`;
+
+/* ── 总览 ── */
+function home() {
+  const todos = [
+    ...late.map(c => ({ t: `${c.plate} 超过 48 小时未归还`, k: `${c.out.by} · 领用 ${dur(c.out.since)} · ${c.out.purpose}`, tag: "车辆", act: "提醒归还" })),
+    ...ARC_OUT.filter(a => a.late).map(a => ({ t: `《${a.title}》逾期 ${a.late} 天`, k: `${a.who}（${a.dept}）· 应还 ${a.due}`, tag: "档案", act: "提醒归还" })),
+    ...low.map(s => ({ t: `${s.name} 只剩 ${s.left}`, k: `库存低于 5 · 本月已领 ${s.total - s.left}`, tag: "物资", act: "登记补货" })),
+    ...lowCards.map(c => ({ t: `油卡 ${c.card} 余额 ${fmtMoney(c.bal)} 元`, k: `${c.use} · ${c.plate}`, tag: "油卡", act: "分配充值", w: true })),
+  ];
+  return head("总览", `今天有 ${todos.length} 件事要处理`, "超时、逾期、库存不足和油卡余额低的都列在这里，处理完自动消失。",
+    `<button class="btn" onclick="qr()"><span class="ic s i-spark"></span>张贴二维码</button>${xls("导出全部台账")}`) + `
+    <div class="stats">
+      ${stat("车辆在库", CARS.filter(c => !c.out).length, `/ ${CARS.length} 辆`, `外出 ${CARS.filter(c => c.out).length} · 超时 ${late.length}`, false)}
+      ${stat("本月用印", 37, "次", "城创 29 · 城联 8")}
+      ${stat("本月物资领用", 155, "件", `${low.length} 种库存不足`, false)}
+      ${stat("本月加油", fmtMoney(CARDS.reduce((a, c) => a + c.month, 0)), "元", `油卡总余额 ${fmtMoney(CARDS.reduce((a, c) => a + c.bal, 0))}`)}
+      ${stat("档案在借", ARC_OUT.length, "份", `逾期 ${ARC_OUT.filter(a => a.late).length}`, false)}
+    </div>
+    <div class="grid2">
+      <section>${sec("01", "待处理", todos.length)}
+        <div class="todo-list">${todos.map(t => `<div class="todo ${t.w ? "w" : ""}"><span class="tg tag ${t.w ? "warn" : "red"}">${t.tag}</span><span class="tt">${t.t}</span><span class="kd">${t.k}</span><span class="act"><button class="btn sm">${t.act}</button></span></div>`).join("")}</div>
+        <div style="margin-top:32px">${sec("03", "禁用名单", BANS.length)}
+        <table class="tbl"><tr><th>姓名</th><th>类型</th><th>原因</th><th>解禁</th><th></th></tr>
+        ${BANS.map(b => `<tr><td>${b.who}</td><td><span class="tag">${b.kind}</span></td><td class="mut">${b.why}</td><td class="num">${b.until}</td><td class="num"><button class="btn sm ghost">解除</button></td></tr>`).join("")}</table></div>
+      </section>
+      <section>${sec("02", "今日登记", FEED.length, `<button class="btn sm ghost">全部记录</button>`)}
+        <div class="feed">${FEED.map(([t, k, s]) => `<div><span class="tm">${t}</span><span class="k">${k}</span><span>${s}</span></div>`).join("")}</div>
+      </section>
+    </div>`;
+}
+
+/* ── 车辆 ── */
+function car() {
+  const card = c => {
+    const lt = c.out && hoursSince(c.out.since) >= 48;
+    return `<div class="car ${c.out ? (lt ? "late" : "out") : ""}">
+      <div class="hd"><span class="pl">${c.plate}</span>${c.out ? `<span class="tag ${lt ? "red" : "ok"}">${lt ? "超时未还" : "外出"}</span>` : `<span class="tag">在库</span>`}</div>
+      <div class="ty">${c.type} · ${c.use} · 卡 ${c.card}</div>
+      ${c.out
+        ? `<div class="big">${c.out.by} 在用<small>${dur(c.out.since)} · ${c.out.purpose}</small></div>`
+        : `<div class="big">${c.loc}<small>上次归还：${c.lastBy}</small></div>`}
+      <dl><dt>剩余里程</dt><dd>${c.km}</dd><dt>加油 / 充电</dt><dd style="${c.fuel !== "不需要" ? "color:var(--warn);font-weight:600" : ""}">${c.fuel}</dd><dt>油卡余额</dt><dd>${fmtMoney(CARDS.find(x => x.card === c.card).bal)}</dd></dl>
+    </div>`;
+  };
+  const log = [
+    ["12-05 07:18", "粤L9KU92", "领用", "王敏", "城中村项目踏勘", "—", ""],
+    ["12-04 17:52", "粤LL6R08", "归还", "黄磊", "文创园项目部门口", "186 km · 需要加油", ""],
+    ["12-04 08:20", "粤LF85626", "领用", "张伟", "惠州市住建局送审", "—", ""],
+    ["12-03 18:05", "粤LF85676", "归还", "吴昊", "公司地面停车场 A-12", "402 km", "超时 7 小时"],
+    ["12-03 06:20", "粤LT956A", "领用", "李强", "气象保障基地项目现场", "—", ""],
+  ];
+  return head("车辆", `${CARS.filter(c => !c.out).length} 辆在库，${CARS.filter(c => c.out).length} 辆外出${late.length ? `，${late.length} 辆超时` : ""}`, "卡片上是最新一次归还时填的停放位置和里程；超过 48 小时没还的标红，领用人自动停用 3 天。", range + xls()) + `
+    <div class="cars">${CARS.map(card).join("")}</div>
+    <div style="margin-top:32px">${sec("01", "领还记录", "本月 46 条", `<input class="input" style="height:28px;width:180px;font-size:12px" placeholder="搜车牌或姓名">`)}
+    <table class="tbl"><tr><th>时间</th><th>车牌</th><th>事项</th><th>姓名</th><th>事由 / 停放位置</th><th>里程 / 加油</th><th>备注</th></tr>
+    ${log.map(r => `<tr class="${r[6] ? "hot" : ""}"><td class="num" style="text-align:left">${r[0]}</td><td class="pl">${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="mut">${r[4]}</td><td class="mut">${r[5]}</td><td>${r[6] ? `<span class="tag red">${r[6]}</span>` : ""}</td></tr>`).join("")}</table></div>`;
+}
+
+/* ── 物资 ── */
+function sup() {
+  return head("物资", low.length ? `${low.map(s => s.name).join("、")}库存不足` : "库存充足", "可领数量随每次登记自动减少，低于 5 的标红。补货后在这里加库存。", range + `<button class="btn primary"><span class="ic s i-plus"></span>登记补货</button>` + xls()) + `
+    <div class="grid2">
+      <section>${sec("01", "库存", SUPPLIES.length + " 种", `<button class="btn sm ghost"><span class="ic s i-plus"></span>新增物资</button>`)}
+        <table class="tbl"><tr><th>物资</th><th class="num">可领用</th><th style="width:30%">余量</th><th class="num">本月已领</th><th class="num">有效期</th></tr>
+        ${SUPPLIES.map(s => { const r = s.left < 5; return `<tr class="${r ? "hot" : ""}"><td>${s.name}${r ? ` <span class="tag red">不足 5</span>` : ""}</td><td class="num">${s.left}</td><td><div class="bar ${r ? "red" : s.left / s.total < .5 ? "warn" : ""}"><i style="width:${Math.round(s.left / s.total * 100)}%"></i></div></td><td class="num">${s.total - s.left}</td><td class="num mut">—</td></tr>`; }).join("")}</table>
+      </section>
+      <section>${sec("02", "各部门本月领用", "件")}
+        <div class="hbars">${DEPT_USE.map(([d, n]) => `<div class="hbar"><span>${d}</span><div class="bar"><i style="width:${n / 46 * 100}%"></i></div><span class="n">${n}</span></div>`).join("")}</div>
+        <div style="margin-top:32px">${sec("03", "最近领用")}
+        <table class="tbl"><tr><th>时间</th><th>部门</th><th>物资</th><th class="num">数量</th><th>领用人</th></tr>
+          <tr><td class="mut">12-05 09:31</td><td>财务管理部</td><td>黑字笔（0.5）</td><td class="num">2</td><td>赵静</td></tr>
+          <tr><td class="mut">12-05 09:31</td><td>财务管理部</td><td>红笔</td><td class="num">1</td><td>赵静</td></tr>
+          <tr><td class="mut">12-05 08:40</td><td>管理层</td><td>笔记本（管理层）</td><td class="num">2</td><td>周婷</td></tr>
+          <tr><td class="mut">12-04 15:10</td><td>工程管理部</td><td>黑字笔（0.38）</td><td class="num">4</td><td>黄磊</td></tr>
+        </table></div>
+      </section>
+    </div>`;
+}
+
+/* ── 油卡 ── */
+function fuel() {
+  const tot = CARDS.reduce((a, c) => a + c.bal, 0), mon = CARDS.reduce((a, c) => a + c.month, 0);
+  return head("油卡", `油卡总余额 ${fmtMoney(tot)} 元`, "每次加油登记自动从对应卡里扣；充值后点“分配充值”，把金额分到各张卡上。", range + `<button class="btn primary"><span class="ic s i-plus"></span>分配充值</button>` + xls()) + `
+    <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+      ${stat("总余额", fmtMoney(tot), "元", "10 张卡")}${stat("本月加油", fmtMoney(mon), "元", "31 次 · 412.6 升")}
+      ${stat("余额不足 500", lowCards.length, "张", lowCards.map(c => c.card).join("、"), true)}${stat("上次充值", "8,000.00", "元", "2026-11-28 · 已分配")}
+    </div>
+    <div class="grid2">
+      <section>${sec("01", "各卡余额")}
+        <table class="tbl"><tr><th>卡号</th><th>用途</th><th>车牌</th><th class="num">本月加油</th><th class="num">余额</th></tr>
+        ${CARDS.map(c => `<tr class="${c.bal < 500 ? "hot" : ""}"><td class="num" style="text-align:left">${c.card}</td><td>${c.use}</td><td class="pl">${c.plate}</td><td class="num">${fmtMoney(c.month)}</td><td class="num">${fmtMoney(c.bal)}</td></tr>`).join("")}</table>
+      </section>
+      <section>${sec("02", "加油明细", "按卡号接续", `<select class="input" style="height:28px;font-size:12px"><option>全部卡</option><option>1124</option></select>`)}
+        <table class="tbl"><tr><th>时间</th><th>卡</th><th>地点</th><th class="num">升</th><th class="num">前</th><th class="num">金额</th><th class="num">后</th><th>驾驶员</th></tr>
+          <tr><td class="mut">12-05</td><td>1124</td><td>惠州中区</td><td class="num">26.5</td><td class="num">556.20</td><td class="num">200.00</td><td class="num">356.20</td><td>黄磊</td></tr>
+          <tr><td class="mut">12-04</td><td>2403</td><td>惠城江北</td><td class="num">38.0</td><td class="num">568.70</td><td class="num">300.00</td><td class="num">268.70</td><td>陈晓</td></tr>
+          <tr><td class="mut">12-03</td><td>0358</td><td>惠阳淡水</td><td class="num">42.1</td><td class="num">1,192.00</td><td class="num">350.00</td><td class="num">842.00</td><td>周婷</td></tr>
+          <tr><td class="mut">12-02</td><td>1124</td><td>惠州中区</td><td class="num">40.0</td><td class="num">876.20</td><td class="num">320.00</td><td class="num">556.20</td><td>黄磊</td></tr>
+          <tr><td class="mut">11-28</td><td colspan="5" class="mut">充值 8,000.00 元，分配：1124 +600、2403 +500、0358 +800……</td><td>管理员</td></tr>
+        </table>
+        <p class="rule-note">“前”自动等于这张卡上一笔的“后”，对不上的会标出来。</p>
+      </section>
+    </div>`;
+}
+
+/* ── 档案 ── */
+function arc() {
+  return head("档案", `${ARC_OUT.length} 份在借，${ARC_OUT.filter(a => a.late).length} 份逾期`, "借阅最长 1 个月；逾期的标红，归还后借阅人 1 个月内不能再借。", range + xls()) + `
+    <div class="grid2">
+      <section>${sec("01", "在借档案", ARC_OUT.length)}
+        <table class="tbl"><tr><th>借阅人</th><th>年份</th><th>题名 / 档号</th><th>借出</th><th>应还</th><th></th></tr>
+        ${ARC_OUT.sort((a, b) => (b.late || 0) - (a.late || 0)).map(a => `<tr class="${a.late ? "hot" : ""}"><td>${a.who}<div class="mut" style="font-size:12px">${a.dept}</div></td><td class="num">${a.year}</td><td>${a.title}<div class="mut" style="font-size:12px;font-family:var(--f-mono)">${a.no}</div></td><td class="num">${a.from.slice(5)}</td><td class="num">${a.due.slice(5)}${a.late ? `<div><span class="tag red">逾期 ${a.late} 天</span></div>` : ""}</td><td class="num">${a.late ? `<button class="btn sm">提醒</button>` : ""}</td></tr>`).join("")}</table>
+      </section>
+      <section>${sec("02", "按年份借阅次数", "今年")}
+        <div class="hbars">${[[2021, 6], [2022, 14], [2023, 21], [2024, 17], [2025, 9], [2026, 3]].map(([y, n]) => `<div class="hbar"><span>${y} 年档案</span><div class="bar"><i style="width:${n / 21 * 100}%"></i></div><span class="n">${n}</span></div>`).join("")}</div>
+        <div style="margin-top:32px">${sec("03", "禁借名单")}
+        <table class="tbl"><tr><th>姓名</th><th>原因</th><th class="num">解禁</th><th></th></tr>
+          <tr><td>陈晓</td><td class="mut">逾期 6 天归还</td><td class="num">2026-12-28</td><td class="num"><button class="btn sm ghost">解除</button></td></tr>
+        </table></div>
+      </section>
+    </div>`;
+}
+
+/* ── 印章 ── */
+function seal() {
+  return head("印章", "本月用印 37 次", "公章按审批表上领导最终同意的日期登记；项目章名称在后台统一维护。", range + xls("导出用印台账")) + `
+    <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+      ${stat("城创 · 公章", 14, "次", "41 份")}${stat("城创 · 项目章", 15, "次", "文创园 6 · 城中村 5 · 气象 4")}${stat("城联 · 公章", 5, "次", "18 份")}${stat("城联 · 项目章", 3, "次", "9 份")}
+    </div>
+    ${sec("01", "用印台账", "本月 37 条", `<select class="input" style="height:28px;font-size:12px"><option>全部公司</option><option>城创公司</option><option>城联公司</option></select><select class="input" style="height:28px;font-size:12px"><option>全部印章</option><option>公司公章</option><option>项目章</option></select>`)}
+    <table class="tbl"><tr><th>用印时间</th><th>公司</th><th>印章</th><th>经办部门</th><th>经办人</th><th>用印内容</th><th class="num">份数</th><th>批准人</th></tr>
+    ${SEALS.map(r => `<tr><td class="num" style="text-align:left">${r[0]}</td><td>${r[1]}</td><td>${r[2] === "公司公章" ? "公司公章" : r[3]}</td><td>${r[4]}</td><td>${r[5]}</td><td class="mut">${r[6]}</td><td class="num">${r[7]}</td><td>${r[8]}</td></tr>`).join("")}</table>`;
+}
+
+function qr() {
+  $("modal").innerHTML = `<div class="modal-bg" onclick="if(event.target===this)this.innerHTML='',this.remove()"><div class="modal">
+    <h3>张贴二维码 <span class="tools"><button class="btn sm"><span class="ic s i-dl"></span>下载打印版 PDF</button><button class="icon-btn" onclick="$('modal').innerHTML=''"><span class="ic i-x"></span></button></span></h3>
+    <div class="qr-main">${fakeQR("办公室登记", 168)}<div><div class="kicker"><span>贴在办公室门口</span></div><h4>扫码登记</h4><p>车辆 · 印章 · 物资 · 加油 · 档案<br>连办公室 Wi-Fi 后用微信扫一扫</p><div class="url">http://台式机:8080/r</div></div></div>
+    ${sec("", "每辆车一张", "贴在车内，扫开直接选好这辆车")}
+    <div class="qr-cars">${CARS.map(c => `<div class="qr-car">${fakeQR(c.plate, 96)}${c.plate}<small>${c.type} · 卡 ${c.card}</small></div>`).join("")}</div>
+    <p class="rule-note">样稿里的二维码是示意图，扫不出内容。</p>
+  </div></div>`;
+}
+
+function render() {
+  $("tabs").innerHTML = TABS.map(([k, t, n]) => `<a class="${tab === k ? "on" : ""}" onclick="tab='${k}';setHash('${k}');render()">${t}${n ? `<span class="bdg">${n}</span>` : ""}</a>`).join("") +
+    `<span class="sp"></span><a onclick="qr()" style="font-family:var(--f-sans);letter-spacing:0;font-weight:400"><span class="ic s i-spark"></span>二维码</a><a style="font-family:var(--f-sans);letter-spacing:0;font-weight:400"><span class="ic s i-tool"></span>基础数据</a>`;
+  $("body").innerHTML = ({ home, car, sup, fuel, arc, seal })[tab === "qr" ? "home" : tab]();
+  $("body").scrollTop = 0;
+}
+render();
+if (tab === "qr") qr();
+</script>
+</body>
+</html>

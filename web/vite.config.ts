@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import preact from "@preact/preset-vite";
+import { resolve } from "node:path";
 
 const target = `http://127.0.0.1:${process.env.PROJECTOR_PORT || 8080}`;
 
@@ -24,6 +25,10 @@ const proxy = {
 export default defineConfig({
   base: "/static/app/",
   plugins: [preact()],
-  build: { outDir: "../static/app", emptyOutDir: true },
+  // 两个入口：工作台（index.html）和扫码登记页（reg.html，/r 打开，不要登录、不加载工作台的代码）
+  build: {
+    outDir: "../static/app", emptyOutDir: true,
+    rollupOptions: { input: { main: resolve(__dirname, "index.html"), reg: resolve(__dirname, "reg.html") } },
+  },
   server: { proxy },
 });

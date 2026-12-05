@@ -9,6 +9,7 @@
   runner.py       调用 Claude Code（Run / RUNS / start_turn / _drive）
   sessions_api.py 会话视图和接口
   auth_api.py     登录、账号、权限档位设置
+  registry.py     扫码登记和登记看板；registry_io.py 是它的 Excel 导入导出和备份
 """
 import asyncio
 import json
@@ -29,6 +30,8 @@ import events
 import files_api
 import housekeeping
 import kb
+import registry
+import registry_io
 import runner
 import sdk_runner
 import sections
@@ -88,6 +91,8 @@ app.include_router(sessions_api.router)
 app.include_router(runner.router)
 app.include_router(approvals.router)
 app.include_router(events.router)
+app.include_router(registry.router)
+app.include_router(registry_io.router)
 
 kb.start_prune_thread()   # 文档缓存每 7 天清理一次，放后台线程，不拖慢启动
 try:
@@ -155,10 +160,16 @@ def index():
 
 # 前端路由回退：这些前缀下的网址都交给前端处理。用明确清单，不做“其余全部”的兜底，
 # 这样 /api/ 下打错的路径仍然是 404。
-SPA_PREFIXES = ("s", "board", "files", "kb", "skills", "usage", "mobile", "admin")
+SPA_PREFIXES = ("s", "board", "files", "kb", "skills", "usage", "mobile", "admin", "reg")
 for _p in SPA_PREFIXES:
     app.add_api_route(f"/{_p}", _index_page, methods=["GET"], include_in_schema=False)
     app.add_api_route(f"/{_p}/{{rest:path}}", _index_page, methods=["GET"], include_in_schema=False)
+
+
+@app.get("/r", include_in_schema=False)
+def reg_page():
+    """扫码登记页（手机用，不要登录）：前端的第二个入口，不加载工作台的代码"""
+    return FileResponse(BASE / "static" / "app" / "reg.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")

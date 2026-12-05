@@ -5,3 +5,6 @@ __pycache__/
 .venv/
 venv/
 node_modules/
+
+# 本机测试账号
+dev-test-accounts.local.md

@@ -6,8 +6,10 @@ import { computed, signal } from "@preact/signals";
 
 export const ADMIN_TABS = ["users", "chats", "library", "review", "files", "usage", "sections", "settings"] as const;
 export const KB_TABS = ["home", "notes", "graph"] as const;
+export const REG_TABS = ["home", "car", "sup", "fuel", "arc", "seal", "data"] as const;
 export type AdminTab = (typeof ADMIN_TABS)[number];
 export type KbTab = (typeof KB_TABS)[number];
+export type RegTab = (typeof REG_TABS)[number];
 
 export type Route =
   | { name: "home" }                               // /
@@ -21,6 +23,7 @@ export type Route =
   | { name: "usage" }
   | { name: "mobile" }
   | { name: "admin"; tab: AdminTab; session?: string }   // /admin/{tab}、/admin/chats?session=…
+  | { name: "reg"; tab: RegTab }                   // /reg、/reg/{tab}：登记看板
   | { name: "notfound" };
 
 /** 写进 history.state 的内容 */
@@ -80,6 +83,11 @@ export function parseRoute(pathname: string, search = ""): Route {
     if (seg.length === 2) return { name: "skills", skill: b };
     return { name: "notfound" };
   }
+  if (a === "reg") {
+    if (seg.length === 1) return { name: "reg", tab: "home" };
+    if (seg.length === 2 && (REG_TABS as readonly string[]).includes(b)) return { name: "reg", tab: b as RegTab };
+    return { name: "notfound" };
+  }
   if (a === "usage" && seg.length === 1) return { name: "usage" };
   if (a === "mobile" && seg.length === 1) return { name: "mobile" };
   if (a === "admin") {
@@ -112,6 +120,7 @@ export function routeToPath(r: Route): string {
     case "skills": return r.skill ? "/skills/" + enc(r.skill) : "/skills";
     case "usage": return "/usage";
     case "mobile": return "/mobile";
+    case "reg": return r.tab === "home" ? "/reg" : "/reg/" + r.tab;
     case "admin": return "/admin/" + r.tab + (r.tab === "chats" && r.session ? "?session=" + enc(r.session) : "");
   }
 }
@@ -124,7 +133,7 @@ export function parsePath(path: string): Route {
 /** 盖在主界面上的弹层类路由（桌面上是弹层，手机上是全屏页） */
 export function isOverlay(r: Route): boolean {
   return r.name === "steps" || r.name === "files" || r.name === "kb" || r.name === "skills" ||
-    r.name === "usage" || r.name === "mobile" || r.name === "admin";
+    r.name === "usage" || r.name === "mobile" || r.name === "admin" || r.name === "reg";
 }
 
 /** 弹层没有 bg（直接输入网址打开）时的默认背景：步骤记录的背景是它所属的会话，其余是值班板 */

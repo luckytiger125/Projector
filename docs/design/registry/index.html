@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>样稿 · 扫码登记和登记看板</title>
+<link rel="stylesheet" href="reg.css">
+</head>
+<body class="doc">
+<div class="doc-wrap">
+  <div class="kicker"><span>Projector · 扫码登记样稿</span><span>2026-12</span></div>
+  <h1>扫码登记 + 登记看板</h1>
+  <p>按《OA扫码》里的五张表做：车辆领用/归还、印章使用、物资领用、车辆加油、档案借阅/归还。同事用手机扫门口的二维码填写，不用登录；综合管理部在 Projector 里看看板。数据是编的，所有按钮都能点，但不会真的保存。</p>
+
+  <h2>手机登记页 <a class="link" href="scan.html">单独打开（可以从头点一遍）</a></h2>
+  <div class="phones">
+    <div class="phone"><iframe src="scan.html#home"></iframe><p>首页：五个入口，顶上提醒自己没还的车</p></div>
+    <div class="phone"><iframe src="scan.html#p-car-take"></iframe><p>领用车：外出的车不能选；选中后带出上一位归还时填的位置、里程、要不要加油</p></div>
+    <div class="phone"><iframe src="scan.html#p-car-back"></iframe><p>归还车：自己领的排前面，填停放位置、里程/电量、加油</p></div>
+    <div class="phone"><iframe src="scan.html#p-seal"></iframe><p>印章：先分城创/城联，再分公章/项目章，字段跟着变</p></div>
+    <div class="phone"><iframe src="scan.html#p-sup"></iframe><p>物资：下拉里显示剩余数量，超领标红、不能提交；一次可以领几样</p></div>
+    <div class="phone"><iframe src="scan.html#p-fuel"></iframe><p>加油：加油前金额自动接上一笔，加油后余额自动算；余额低提醒充值</p></div>
+    <div class="phone"><iframe src="scan.html#p-arc-back"></iframe><p>档案归还：按姓名列出没还的档案，勾选即可</p></div>
+    <div class="phone"><iframe src="scan.html#p-arc-ban"></iframe><p>被禁借时：写明原因和解禁日期，不显示表单</p></div>
+    <div class="phone"><iframe src="scan.html#p-done"></iframe><p>提交成功：回执里写清登记了什么、最晚什么时候还</p></div>
+  </div>
+
+  <h2>登记看板（桌面） <a class="link" href="dashboard.html">单独打开</a></h2>
+  <p>放在 Projector 里，管理员和指定的人能看。每个页签都能按日期筛选、导出 Excel。</p>
+  <h3 style="margin-top:24px">总览</h3>
+  <div class="pair"><div class="d"><iframe src="dashboard.html#home"></iframe></div></div>
+  <h3>车辆</h3>
+  <div class="pair"><div class="d"><iframe src="dashboard.html#car"></iframe></div></div>
+  <h3>物资</h3>
+  <div class="pair"><div class="d"><iframe src="dashboard.html#sup"></iframe></div></div>
+  <h3>油卡</h3>
+  <div class="pair"><div class="d"><iframe src="dashboard.html#fuel"></iframe></div></div>
+  <h3>档案</h3>
+  <div class="pair"><div class="d"><iframe src="dashboard.html#arc"></iframe></div></div>
+  <h3>印章</h3>
+  <div class="pair"><div class="d"><iframe src="dashboard.html#seal"></iframe></div></div>
+  <h3>张贴二维码</h3>
+  <div class="pair"><div class="d"><iframe src="dashboard.html#qr"></iframe></div></div>
+</div>
+<script>
+// 桌面样稿按 1360 宽渲染，再缩放到栏宽
+function fit() {
+  document.querySelectorAll(".pair .d").forEach(d => {
+    const k = d.clientWidth / 1360, f = d.firstElementChild;
+    f.style.transform = "scale(" + k + ")";
+    d.style.height = Math.round(850 * k) + "px";
+  });
+}
+addEventListener("resize", fit); fit();
+</script>
+</body>
+</html>

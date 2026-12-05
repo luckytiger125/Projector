@@ -6,6 +6,7 @@ import { rel } from "../../lib/format";
 import { Icon } from "../../lib/icons";
 import { navigate } from "../../router";
 import { isAdmin } from "../../stores/auth";
+import { access as regAccess } from "../../stores/reg";
 import { current, currentSess, isMine } from "../../stores/chat";
 import { resetComposer, skillPopRequest } from "../../stores/composer";
 import { showFiles } from "../../stores/files";
@@ -111,6 +112,7 @@ function paletteActions(): Array<[string, string, string, () => void]> {
     [themeIcon, "切换主题", "", () => { cycleTheme(); }],
     ["key", "修改密码", "", () => changePassword()],
   ];
+  if (regAccess.value.manager) acts.push(["steps", "打开登记看板", "", () => navigate("/reg")]);
   if (isAdmin.value) acts.push(["shield", "打开管理后台", "", () => navigate("/admin/users")]);
   const id = current.value;
   if (id) acts.splice(1, 0, ["steps", "查看完整过程", "", () => navigate(`/s/${id}/steps`)]);

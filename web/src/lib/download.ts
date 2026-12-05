@@ -83,3 +83,28 @@ export const onDownloadClick = (path: string, name: string) => (e: MouseEvent): 
   e.stopPropagation();
   void downloadFile(path, name);
 };
+
+/** 把网页里生成的文件（比如导出的 Excel）存到本机：能弹“另存为”就弹，不能就普通下载 */
+export async function saveBlob(blob: Blob, name: string): Promise<void> {
+  const picker = (window as unknown as { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  if (picker) {
+    try {
+      const handle = await picker.call(window, { suggestedName: name, startIn: "downloads" });
+      const w = await handle.createWritable();
+      const writer = w.getWriter();
+      await writer.write(new Uint8Array(await blob.arrayBuffer()));
+      await writer.close();
+      toast(`已保存：${handle.name || name}`, "ok");
+      return;
+    } catch (e) {
+      if (isCancel(e)) return;
+      // 其他原因（比如桌面软件里没有这个接口）：往下用普通下载
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  toast(`已下载：${name}`, "ok");
+}

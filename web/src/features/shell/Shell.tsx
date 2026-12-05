@@ -9,6 +9,7 @@ import { Icon } from "../../lib/icons";
 import type { Session } from "../../lib/types";
 import { back, mainRoute, navigate, route } from "../../router";
 import { isAdmin, logout, me } from "../../stores/auth";
+import { access as regAccess } from "../../stores/reg";
 import { current, deleteSession } from "../../stores/chat";
 import { resetComposer } from "../../stores/composer";
 import { freshIds } from "../../stores/attention";
@@ -273,6 +274,7 @@ export function Sidebar() {
         <a class={home && r !== "files" ? "on" : ""} onClick={() => navigate("/", { force: true })}><Icon name="chat" size={18} />值班板</a>
         <a class={on("files")} onClick={() => navigate("/files")}><Icon name="folder" size={18} />文件库</a>
         <a class={on("kb")} onClick={() => navigate(lastKbPath.value)}><Icon name="book" size={18} />知识库{kb ? <span class="cnt">{kb}</span> : null}</a>
+        {regAccess.value.manager && <a class={on("reg")} onClick={() => navigate("/reg")}><Icon name="steps" size={18} />登记看板</a>}
         {isAdmin.value && <a class={on("admin")} onClick={() => navigate("/admin/users")}><Icon name="users" size={18} />管理后台</a>}
       </nav>
       <div class="side-list">

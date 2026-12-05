@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>样稿 · 扫码登记（手机）</title>
+<link rel="stylesheet" href="reg.css">
+<script src="data.js"></script>
+</head>
+<body class="scan">
+<div class="scan-wrap">
+  <header class="scan-top" id="top"></header>
+  <main class="scan-body" id="body"></main>
+</div>
+<div id="foot"></div>
+<div id="sheet"></div>
+
+<script>
+// 可点的样稿：页面切换、联动和校验都是假的，只为看流程和版面
+const S = {
+  view: startView("home"), name: "王敏",
+  car: { mode: "take", plate: "", need: "不需要" },
+  seal: { co: "城创公司", kind: "公章" },
+  sup: { rows: [{ name: "", qty: "" }] },
+  fuel: { card: "", amt: "", liters: "" },
+  arc: { mode: "borrow", picked: [], banned: false },
+  done: null,
+};
+const $ = id => document.getElementById(id);
+const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? "selected" : ""}>${label || v}</option>`;
+const TITLES = { home: "办公室登记", car: "车辆领用 / 归还", seal: "印章使用登记", sup: "物资领用", fuel: "车辆加油登记", arc: "档案借阅 / 归还" };
+
+function go(v) { S.view = v; S.done = null; setHash(v); render(); scrollTo(0, 0); }
+
+function renderTop() {
+  const home = S.view === "home";
+  $("top").innerHTML = `
+    ${home ? `<span class="seal">登</span>` : `<button class="back" onclick="go('home')" title="返回"><span class="ic l i-back"></span></button>`}
+    <div class="ttl">${TITLES[S.view]}${home ? `<small>城创公司 · 综合管理部</small>` : ""}</div>
+    <button class="who" onclick="askName()"><span class="ic s i-users"></span><b>${S.name}</b></button>`;
+}
+
+function askName() {
+  $("sheet").innerHTML = `<div class="sheet-bg" onclick="if(event.target===this)this.remove()"><div class="sheet">
+    <h3>你的姓名</h3><p>只填一次，这台手机会记住，之后每张表自动带出。</p>
+    <div class="f"><input class="input" id="nm" value="${S.name}"></div>
+    <button class="btn primary block" style="height:44px" onclick="S.name=$('nm').value||S.name;$('sheet').innerHTML='';render()">确定</button>
+  </div></div>`;
+}
+
+/* ── 首页 ── */
+function home() {
+  const inCount = CARS.filter(c => !c.out).length;
+  const low = SUPPLIES.filter(s => s.left < 5).map(s => s.name);
+  const mine = CARS.find(c => c.out && c.out.by === S.name);
+  const e = (no, v, t, s, warn) => `<button class="entry" onclick="go('${v}')"><span class="no">${no}</span><span class="tx"><b>${t}</b><span class="${warn ? "warn" : ""}">${s}</span></span><span class="ic i-chev"></span></button>`;
+  return `
+    <h1 class="scan-h">今天要登记什么？<small>12 月 5 日 周六 · 选一项，填完提交就行</small></h1>
+    ${mine ? `<div class="note warn"><span>你领用的 <b>${mine.plate}</b> 还没归还（已 ${dur(mine.out.since)}），用完记得登记归还。</span></div>` : ""}
+    ${e("01", "car", "车辆领用 / 归还", `${inCount} 辆在库 · ${CARS.length - inCount} 辆外出`)}
+    ${e("02", "seal", "印章使用", "城创公司 / 城联公司 · 公章、项目章")}
+    ${e("03", "sup", "物资领用", low.length ? `${low.join("、")} 库存不足` : "笔、笔记本等办公用品", low.length)}
+    ${e("04", "fuel", "车辆加油", "自动接上一笔的油卡余额")}
+    ${e("05", "arc", "档案借阅 / 归还", MY_BORROWS.length ? `你有 ${MY_BORROWS.length} 份档案未归还` : "2021 年至今的档案")}
+    <p class="demo">样稿 · 这个页面不用登录，地址是 http://台式机:8080/r</p>`;
+}
+
+/* ── 车辆 ── */
+function car() {
+  const c = S.car, take = c.mode === "take";
+  const list = take ? CARS : CARS.filter(x => x.out).sort((a, b) => (b.out.by === S.name) - (a.out.by === S.name));
+  const sel = CARS.find(x => x.plate === c.plate);
+  const pick = x => {
+    const late = x.out && hoursSince(x.out.since) >= 48;
+    const dis = take && !!x.out;
+    const st = x.out
+      ? `<span class="tag ${late ? "red" : "ok"}">${late ? "超时未还" : "外出"}</span><br><span style="color:var(--ink-3)">${x.out.by} · ${dur(x.out.since)}</span>`
+      : `<span class="tag">在库</span>`;
+    return `<button class="pick ${c.plate === x.plate ? "on" : ""}" ${dis ? "disabled" : ""} onclick="S.car.plate='${x.plate}';render()">
+      <span class="pl">${x.plate}</span><span class="mid">${x.out ? x.out.purpose : x.loc}</span><span class="st">${st}</span>
+      <span class="ty">${x.type} · 卡 ${x.card}</span></button>`;
+  };
+  let form = "";
+  if (sel && take) form = `
+    <div class="prev"><div class="k">上一位（${sel.lastBy}）归还时填写</div><dl>
+      <dt>停放位置</dt><dd>${sel.loc}</dd><dt>剩余里程</dt><dd>${sel.km}</dd><dt>加油 / 充电</dt><dd>${sel.fuel === "不需要" ? "不需要" : `<b style="color:var(--warn)">${sel.fuel}</b>`}</dd></dl></div>
+    <div class="f-row"><div class="f"><label>日期<i>*</i></label><input class="input" type="date" value="${today()}"></div>
+    <div class="f"><label>起始时间<i>*</i></label><input class="input" type="time" value="${nowTime()}"></div></div>
+    <div class="f"><label>用车事由 / 目的地<i>*</i></label><input class="input" placeholder="例如：城中村项目踏勘"></div>
+    <div class="f"><label>用车人<i>*</i></label><input class="input" value="${S.name}"></div>
+    <div class="note"><span>超过 48 小时不归还的，停止领用车 3 天。</span></div>`;
+  if (sel && !take) form = `
+    <div class="prev"><div class="k">${sel.out.by} 领用</div><dl><dt>领用时间</dt><dd>${dur(sel.out.since)}前</dd><dt>事由</dt><dd>${sel.out.purpose}</dd></dl></div>
+    <div class="f-row"><div class="f"><label>归还日期<i>*</i></label><input class="input" type="date" value="${today()}"></div>
+    <div class="f"><label>归还时间<i>*</i></label><input class="input" type="time" value="${nowTime()}"></div></div>
+    <div class="f"><label>车辆停放位置<i>*</i></label><input class="input" placeholder="例如：公司地下车库 B2-17"></div>
+    <div class="f"><label>剩余公里数 / 电量<i>*</i></label><input class="input" placeholder="例如：320 km 或 电量 60%"></div>
+    <div class="f"><div class="lb">是否需要加油 / 充电<i>*</i></div><div class="seg sm" style="margin-bottom:0">
+      ${["不需要", "需要加油", "需要充电"].map(v => `<button class="${c.need === v ? "on" : ""}" onclick="S.car.need='${v}';render()">${v}</button>`).join("")}</div></div>`;
+  return `
+    <div class="seg"><button class="${take ? "on" : ""}" onclick="S.car={mode:'take',plate:'',need:'不需要'};render()">领用车</button><button class="${take ? "" : "on"}" onclick="S.car={mode:'back',plate:'',need:'不需要'};render()">归还车</button></div>
+    <div class="f"><div class="lb">${take ? "选择车辆" : "选择要归还的车辆"}<i>*</i><em>${take ? "外出中的车不能领" : "你领用的排在前面"}</em></div>
+    <div class="picks">${(sel ? [sel] : list).map(pick).join("")}</div>
+    ${sel ? `<button class="swap" onclick="S.car.plate='';render()"><span>换一辆</span></button>` : ""}</div>
+    ${form}`;
+}
+
+/* ── 印章 ── */
+function seal() {
+  const s = S.seal, pub = s.kind === "公章";
+  return `
+    <div class="seg">${["城创公司", "城联公司"].map(v => `<button class="${s.co === v ? "on" : ""}" onclick="S.seal.co='${v}';render()">${v}</button>`).join("")}</div>
+    <div class="f"><div class="lb">印章类型<i>*</i></div><div class="seg sm" style="margin-bottom:0">${["公章", "项目章"].map(v => `<button class="${s.kind === v ? "on" : ""}" onclick="S.seal.kind='${v}';render()">${v === "公章" ? "公司公章" : v}</button>`).join("")}</div></div>
+    ${pub ? "" : `<div class="f"><label>项目章名称<i>*</i></label><select>${opt("", "", "请选择")}${PROJECT_SEALS[s.co].map(v => opt(v)).join("")}</select></div>`}
+    <div class="f-row">
+      <div class="f"><label>用印日期<i>*</i></label><input class="input" type="date" value="${today()}"></div>
+      <div class="f"><label>${pub ? "用印份数" : "用印时间"}<i>*</i></label>${pub ? `<div class="unit" data-u="份"><input class="input" type="number" inputmode="numeric" placeholder="0"></div>` : `<input class="input" type="time" value="${nowTime()}">`}</div>
+    </div>
+    ${pub ? `<p class="hint" style="margin:-8px 0 16px;font-size:12px;color:var(--ink-3)">用印日期填审批表上领导最终同意的日期。</p>` : ""}
+    ${pub ? `<div class="f"><label>申请人（审批表上）<i>*</i></label><input class="input" placeholder="姓名"></div>` : ""}
+    <div class="f"><label>用印内容<i>*</i></label><textarea placeholder="例如：XX 项目施工合同补充协议"></textarea></div>
+    ${pub ? "" : `<div class="f"><label>份数<i>*</i></label><div class="unit" data-u="份"><input class="input" type="number" inputmode="numeric" placeholder="0"></div></div>`}
+    <div class="f-row">
+      <div class="f"><label>批准人<i>*</i></label><input class="input" placeholder="姓名"></div>
+      <div class="f"><label>经办部门<i>*</i></label><select>${DEPTS.map(v => opt(v, "综合管理部")).join("")}</select></div>
+    </div>
+    <div class="f"><label>经办人<i>*</i></label><input class="input" value="${S.name}"></div>`;
+}
+
+/* ── 物资 ── */
+function sup() {
+  const rows = S.sup.rows;
+  const row = (r, i) => {
+    const it = SUPPLIES.find(s => s.name === r.name);
+    const over = it && +r.qty > it.left;
+    return `<div class="item"><div class="item-h"><span>第 ${i + 1} 项</span>${rows.length > 1 ? `<button class="icon-btn" onclick="S.sup.rows.splice(${i},1);render()" title="删掉这项"><span class="ic s i-x"></span></button>` : ""}</div>
+      <div class="f"><select onchange="S.sup.rows[${i}].name=this.value;render()">${opt("", r.name, "选择物资")}${SUPPLIES.map(s => opt(s.name, r.name, `${s.name}　剩 ${s.left}${s.left < 5 ? " · 库存不足" : ""}`)).join("")}</select></div>
+      <div class="f"><div class="unit" data-u="个"><input class="input ${over ? "bad" : ""}" type="number" inputmode="numeric" value="${r.qty}" placeholder="${it ? `最多可领 ${it.left}` : "数量"}" ${it ? "" : "disabled"} onchange="S.sup.rows[${i}].qty=this.value;render()" oninput="S.sup.rows[${i}].qty=this.value;liveQty(this,${i})"></div>
+      ${over ? `<div class="hint bad">超过可领用数量（剩 ${it.left}），请改小一点。</div>` : it && it.left < 5 ? `<div class="hint bad">库存只剩 ${it.left}，已提醒综合管理部补货。</div>` : ""}</div></div>`;
+  };
+  return `
+    <div class="f-row">
+      <div class="f"><label>所在部门<i>*</i></label><select>${opt("", "", "请选择")}${DEPTS.map(v => opt(v)).join("")}</select></div>
+      <div class="f"><label>领用日期<i>*</i></label><input class="input" type="date" value="${today()}"></div>
+    </div>
+    <div class="f" style="margin-bottom:6px"><div class="lb">领用物资<i>*</i><em>提交后自动从库存里扣掉</em></div></div>
+    ${rows.map(row).join("")}
+    <button class="addrow" onclick="S.sup.rows.push({name:'',qty:''});render()"><span class="ic s i-plus"></span>再领一样</button>
+    <div class="f"><label>领用人<i>*</i></label><input class="input" value="${S.name}"></div>`;
+}
+
+// 输入数量时只改这一行的红框和提交按钮，不整页重画，免得输入框丢焦点
+function liveQty(el, i) {
+  const it = SUPPLIES.find(s => s.name === S.sup.rows[i].name);
+  el.classList.toggle("bad", !!it && +el.value > it.left);
+  const b = document.querySelector(".submit .btn"); if (b) b.disabled = !canSubmit();
+}
+
+/* ── 加油 ── */
+function fuel() {
+  const f = S.fuel, cd = CARDS.find(c => c.card === f.card);
+  const after = cd && f.amt !== "" ? cd.bal - +f.amt : null;
+  return `
+    <div class="f"><label>车牌 / 油卡<i>*</i></label><select onchange="S.fuel.card=this.value;render()">${opt("", f.card, "请选择")}
+      ${CARDS.map(c => opt(c.card, f.card, c.plate === "——" ? `${c.use} · 卡 ${c.card}` : `${c.plate} · ${CARS.find(x => x.plate === c.plate).type} · 卡 ${c.card}`)).join("")}</select>
+      <div class="hint">主卡（0356）和私车公用（0359）没有车牌，也列在这里。</div></div>
+    <div class="f"><label>加油日期<i>*</i></label><input class="input" type="date" value="${today()}"></div>
+    <div class="f"><label>加油站地点<i>*</i></label><input class="input" placeholder="例如：惠州中区"></div>
+    <div class="f"><label>油卡加油前金额<em>自动接上一位的加油后余额</em></label><div class="unit" data-u="元"><input class="input" readonly value="${cd ? fmtMoney(cd.bal) : "先选车牌 / 油卡"}"></div></div>
+    <div class="f-row">
+      <div class="f"><label>加油量<i>*</i></label><div class="unit" data-u="升"><input class="input" type="number" inputmode="decimal" placeholder="0.00" value="${f.liters}" oninput="S.fuel.liters=this.value"></div></div>
+      <div class="f"><label>加油金额<i>*</i></label><div class="unit" data-u="元"><input class="input ${after !== null && after < 0 ? "bad" : ""}" id="amt" type="number" inputmode="decimal" placeholder="0.00" value="${f.amt}" oninput="S.fuel.amt=this.value;renderCalc()"></div></div>
+    </div>
+    <div id="calc">${calcHTML()}</div>
+    <div class="f"><label>驾驶员<i>*</i></label><input class="input" value="${S.name}"></div>`;
+}
+function calcHTML() {
+  const cd = CARDS.find(c => c.card === S.fuel.card);
+  if (!cd) return "";
+  const after = S.fuel.amt !== "" ? cd.bal - +S.fuel.amt : cd.bal;
+  return `<div class="calc" style="${after < 0 ? "background:var(--vermilion)" : ""}"><span>油卡加油后余额</span><b>${fmtMoney(after)}<small>元</small></b></div>
+    ${after < 0 ? `<div class="note red" style="margin-top:-8px"><span>加油金额超过了卡里的余额，请核对。</span></div>` : after < 500 ? `<div class="note warn" style="margin-top:-8px"><span>这张卡余额不足 500 元，已提醒管理员充值。</span></div>` : ""}`;
+}
+function renderCalc() { $("calc").innerHTML = calcHTML(); const b = document.querySelector(".submit .btn"); if (b) b.disabled = !canSubmit(); }
+
+/* ── 档案 ── */
+function arc() {
+  const a = S.arc, br = a.mode === "borrow";
+  if (br && a.banned) return segArc() + `
+    <div class="note red"><span><b>暂时不能借阅</b><br>你借的《2022 年度财务凭证（第 3 册）》超过预计归还时间 6 天才归还，按规定 <b>2026-12-28</b> 前不能再借阅。有疑问请找综合管理部。</span></div>
+    <p class="demo"><a onclick="S.arc.banned=false;render()">样稿：回到正常状态</a></p>`;
+  if (br) return segArc() + `
+    <div class="f-row">
+      <div class="f"><label>借阅日期<i>*</i></label><input class="input" type="date" value="${today()}"></div>
+      <div class="f"><label>预计归还<i>*</i><em>最长 1 个月</em></label><input class="input" type="date" value="2026-12-19" min="${today()}" max="2027-01-05"></div>
+    </div>
+    <div class="f-row">
+      <div class="f"><label>借阅人<i>*</i></label><input class="input" value="${S.name}"></div>
+      <div class="f"><label>借阅部门<i>*</i></label><select>${DEPTS.map(v => opt(v, "综合管理部")).join("")}</select></div>
+    </div>
+    <div class="f"><label>档案年份<i>*</i></label><select>${ARCHIVE_YEARS.map(y => opt(String(y), "2024", y + " 年")).join("")}</select></div>
+    <div class="f"><label>题名 / 档号<i>*</i></label><input class="input" placeholder="例如：文创园项目 竣工验收资料 / WC-2024-YS-004"></div>
+    <div class="f"><label>借阅事由<i>*</i></label><textarea placeholder="例如：结算审计调阅"></textarea></div>
+    <div class="note"><span>超过预计归还时间的，一个月内不可再借阅文件。</span></div>
+    <p class="demo"><a onclick="S.arc.banned=true;render()">样稿：看被禁借时的样子</a></p>`;
+  return segArc() + `
+    <div class="f"><div class="lb">选择要归还的档案<i>*</i><em>按“${S.name}”的借阅记录列出</em></div>
+    <div class="picks">${MY_BORROWS.map((b, i) => `<button class="pick chk ${a.picked.includes(i) ? "on" : ""}" onclick="S.arc.picked=S.arc.picked.includes(${i})?S.arc.picked.filter(x=>x!==${i}):[...S.arc.picked,${i}];render()">
+      <span class="box"><span class="ic s i-check"></span></span><span class="tt">${b.title}</span><span class="ty">${b.year} 年 · ${b.no} · 应还 ${b.due}</span></button>`).join("")}</div></div>
+    <div class="f-row">
+      <div class="f"><label>归还日期<i>*</i></label><input class="input" type="date" value="${today()}"></div>
+      <div class="f"><label>归还部门<i>*</i></label><select>${DEPTS.map(v => opt(v, "综合管理部")).join("")}</select></div>
+    </div>
+    <div class="f"><label>归还人<i>*</i></label><input class="input" value="${S.name}"></div>`;
+}
+const segArc = () => `<div class="seg"><button class="${S.arc.mode === "borrow" ? "on" : ""}" onclick="S.arc.mode='borrow';render()">借阅</button><button class="${S.arc.mode === "borrow" ? "" : "on"}" onclick="S.arc.mode='back';S.arc.banned=false;render()">归还</button></div>`;
+
+/* ── 提交和完成 ── */
+function canSubmit() {
+  const v = S.view;
+  if (v === "car") return !!S.car.plate;
+  if (v === "sup") return S.sup.rows.some(r => r.name && +r.qty > 0) && !S.sup.rows.some(r => { const it = SUPPLIES.find(s => s.name === r.name); return it && +r.qty > it.left; });
+  if (v === "fuel") { const cd = CARDS.find(c => c.card === S.fuel.card); return cd && +S.fuel.amt > 0 && cd.bal - S.fuel.amt >= 0; }
+  if (v === "arc") return S.arc.mode === "borrow" ? !S.arc.banned : S.arc.picked.length > 0;
+  return true;
+}
+function submit() {
+  const v = S.view, kv = [];
+  if (v === "car") { const c = CARS.find(x => x.plate === S.car.plate); kv.push(["事项", S.car.mode === "take" ? "领用车" : "归还车"], ["车辆", `${c.plate}（${c.type}）`], ["时间", `${today()} ${nowTime()}`], ["登记人", S.name]); if (S.car.mode === "take") kv.push(["最晚归还", "2026-12-07 10:20"]); }
+  if (v === "seal") kv.push(["公司", S.seal.co], ["印章", S.seal.kind === "公章" ? "公司公章" : "项目章"], ["日期", today()], ["经办人", S.name]);
+  if (v === "sup") { S.sup.rows.filter(r => r.name).forEach(r => { const it = SUPPLIES.find(s => s.name === r.name); kv.push([r.name, `${r.qty} 个 · 库存剩 ${it.left - r.qty}`]); }); kv.push(["领用人", S.name]); }
+  if (v === "fuel") { const cd = CARDS.find(c => c.card === S.fuel.card); kv.push(["油卡", `${cd.plate === "——" ? cd.use : cd.plate} · 卡 ${cd.card}`], ["加油金额", fmtMoney(+S.fuel.amt) + " 元"], ["卡内余额", fmtMoney(cd.bal - S.fuel.amt) + " 元"], ["驾驶员", S.name]); }
+  if (v === "arc") { if (S.arc.mode === "borrow") kv.push(["事项", "借阅"], ["预计归还", "2026-12-19"], ["借阅人", S.name]); else S.arc.picked.forEach(i => kv.push(["已归还", MY_BORROWS[i].no])); }
+  S.done = kv; render(); scrollTo(0, 0);
+}
+function done() {
+  return `<div class="done"><div class="stamp">已登记</div><h2>提交成功</h2><p>${TITLES[S.view]} · ${today()} ${nowTime()}</p>
+    <dl class="receipt">${S.done.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+    <button class="btn primary block" style="height:48px" onclick="go('home')">返回首页</button>
+    <p class="after">登错了？找综合管理部在看板里修改。</p></div>`;
+}
+
+function render() {
+  renderTop();
+  const v = S.view;
+  $("body").innerHTML = S.done ? done() : ({ home, car, seal, sup, fuel, arc })[v]();
+  const showBtn = v !== "home" && !S.done && !(v === "arc" && S.arc.banned);
+  $("foot").innerHTML = showBtn ? `<div class="submit"><div class="inner"><button class="btn primary" ${canSubmit() ? "" : "disabled"} onclick="submit()">提交登记</button></div></div>` : "";
+}
+// 预设状态：地址后面加 #p-xxx 直接打开某个填到一半的样子，方便截图和在总览页里并排看
+const PRESETS = {
+  "p-car-take": () => { S.view = "car"; S.car.plate = "粤LL6R08"; },
+  "p-car-back": () => { S.view = "car"; S.car = { mode: "back", plate: "粤L9KU92", need: "需要加油" }; },
+  "p-seal": () => { S.view = "seal"; S.seal.kind = "项目章"; },
+  "p-sup": () => { S.view = "sup"; S.sup.rows = [{ name: "黑字笔（0.5）", qty: "2" }, { name: "黑字笔（0.38）", qty: "3" }]; },
+  "p-fuel": () => { S.view = "fuel"; S.fuel = { card: "1124", amt: "200", liters: "26.5" }; },
+  "p-arc-back": () => { S.view = "arc"; S.arc = { mode: "back", picked: [1], banned: false }; },
+  "p-arc-ban": () => { S.view = "arc"; S.arc.banned = true; },
+  "p-done": () => { S.view = "car"; S.car.plate = "粤LL6R08"; render(); submit(); },
+};
+if (PRESETS[S.view]) PRESETS[S.view]();
+render();
+</script>
+</body>
+</html>

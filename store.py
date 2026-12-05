@@ -280,6 +280,19 @@ def db_tx(statements) -> None:
             raise
 
 
+def db_txn(fn):
+    """在写连接上跑 fn(conn)，一把锁、一个事务：先查后改不会被别的写插队（扣库存、领车这类）。
+    fn 抛异常就整体回滚；返回 fn 的返回值。conn.execute 查出来的行是 sqlite3.Row。"""
+    with _db_lock:
+        try:
+            out = fn(_db)
+            _db.commit()
+            return out
+        except Exception:
+            _db.rollback()
+            raise
+
+
 def get_setting(key: str, default=None):
     row = db("SELECT value FROM settings WHERE key=?", (key,), one=True)
     return json.loads(row["value"]) if row else default

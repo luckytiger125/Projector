@@ -2,6 +2,7 @@
 import { useEffect } from "preact/hooks";
 import { MobileSheet } from "./features/account/Mobile";
 import { AdminSheet } from "./features/admin/Admin";
+import { RegSheet } from "./features/reg/Reg";
 import { UsageSheet } from "./features/account/Usage";
 import { Login } from "./features/auth/Login";
 import { Chat } from "./features/chat/Chat";
@@ -32,7 +33,7 @@ function useGlobalKeys() {
       if (dialog.value) { dismissDialog(); return; }
       const o = overlayRoute.value?.name;
       // 知识库里有没保存的编辑时，关闭由离开守卫先问一句
-      if (o === "steps" || o === "files" || o === "kb" || o === "skills" || o === "usage" || o === "mobile" || o === "admin") closeOverlay();
+      if (o === "steps" || o === "files" || o === "kb" || o === "skills" || o === "usage" || o === "mobile" || o === "admin" || o === "reg") closeOverlay();
     };
     document.addEventListener("keydown", h);
     return () => document.removeEventListener("keydown", h);
@@ -60,6 +61,7 @@ export function App() {
       {u && <UsageSheet />}
       {u && <MobileSheet />}
       {u && <AdminSheet />}
+      {u && <RegSheet />}
       <FilesHost />
       <DialogHost />
       <Palette />
