@@ -168,3 +168,4 @@
   .px .rg-topup label { grid-template-columns: 4em 1fr 8em; }
   .px .rg-topup .bal { display: none; }
 }
+.px .rg-qr .rg-warn { margin: 0; padding: var(--s-2) var(--s-3); font-size: var(--t-13); color: var(--danger); background: var(--warn-soft); border: 1px solid var(--warn); border-radius: var(--r-1); }

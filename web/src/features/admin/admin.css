@@ -167,3 +167,18 @@
   .px .ad-ws tr, .px .ad-uledger tr { padding-right: 0; }
   .px .ad-secs td.r .btn { min-height: var(--hit-touch); }
 }
+
+/* 状态页签 */
+.px .ad-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--s-4); margin: var(--s-2) 0 0; font-size: var(--t-13); }
+.px .ad-kv dt { color: var(--ink-3); }
+.px .ad-kv dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.px .ad-kv code { font: 12px var(--f-mono); }
+.px .ad-bad { color: var(--danger); }
+.px .ad-hrow { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.px .ad-note.ok { color: var(--ok); border-color: currentColor; background: var(--ok-soft); }
+.px .ad-url { flex-wrap: wrap; }
+.px .ad-url .input { flex: 1 1 260px; min-width: 0; }
+@media (max-width: 640px) {
+  .px .ad-kv { grid-template-columns: 1fr; gap: 2px; }
+  .px .ad-kv dd { margin-bottom: var(--s-2); }
+}

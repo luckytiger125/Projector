@@ -52,6 +52,13 @@ describe("在手机上打开", () => {
     pick("http://10.0.0.3:8080");
     expect(picked.value).toBe("http://10.0.0.3:8080");
   });
+  it("管理员设了对外地址：排第一个并默认选中，不重复", async () => {
+    lan.body = { urls: ["http://10.0.0.2:8080", "http://10.0.0.3:8080"], public_url: "http://10.0.0.3:8080" };
+    replace("/mobile", { force: true });
+    await wait();
+    expect(urls.value).toEqual(["http://10.0.0.3:8080", "http://10.0.0.2:8080"]);
+    expect(picked.value).toBe("http://10.0.0.3:8080");
+  });
   it("没有局域网地址：用当前地址", async () => {
     lan.body = { urls: [] };
     replace("/mobile", { force: true });

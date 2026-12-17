@@ -34,16 +34,28 @@ function printSheet(qrcode: any, base: string, d: RegDash): void {
   w.document.close();
 }
 
+/** 选中的地址是一个 IP、却不在台式机当前的地址里：按它打印的码扫不开。电脑名、域名判断不了，不提醒 */
+export function staleBase(base: string, current: string[]): boolean {
+  const m = /^https?:\/\/(\d+\.\d+\.\d+\.\d+)(:\d+)?$/.exec(base);
+  if (!m || !current.length) return false;
+  return !current.some((u) => u === base);
+}
+
 function QrBody({ d }: { d: RegDash }) {
   const [urls, setUrls] = useState<string[]>([]);
+  const [current, setCurrent] = useState<string[]>([]);
+  const [pub, setPub] = useState("");
   const [base, setBase] = useState("");
   const [qr, setQr] = useState<any>(null);
   useEffect(() => {
     // qrcode 本身是个函数，直接传给 setQr 会被当成“用旧值算新值”的回调，所以包一层
     void loadQrcode().then((m) => setQr(() => m)).catch((e) => toast(e.message, "err"));
-    api<{ urls: string[]; host: string }>("/api/lan").then((r) => {
-      const list = [...new Set([...r.urls, r.host, location.origin])].filter((u) => !/localhost|127\.0\.0\.1/.test(u));
+    api<{ urls: string[]; host: string; public_url?: string }>("/api/lan").then((r) => {
+      const p = r.public_url || "";
+      const list = [...new Set([p, ...r.urls, r.host, location.origin])].filter((u) => u && !/localhost|127\.0\.0\.1/.test(u));
       setUrls(list.length ? list : [location.origin]);
+      setCurrent([...r.urls, r.host]);
+      setPub(p);
       setBase(list[0] || location.origin);
     }, () => { setUrls([location.origin]); setBase(location.origin); });
   }, []);
@@ -52,10 +64,15 @@ function QrBody({ d }: { d: RegDash }) {
     <div class="rg-qr">
       <label class="pick">二维码里的地址
         <select class="input" value={base} onChange={(e) => setBase((e.target as HTMLSelectElement).value)}>
-          {urls.map((u) => <option key={u} value={u}>{u}/r</option>)}
+          {urls.map((u) => <option key={u} value={u}>{u}/r{u === pub ? "（对外地址）" : ""}</option>)}
         </select>
       </label>
-      <p class="mut">同事的手机要连办公室 Wi-Fi 才能打开。台式机的 IP 变了，贴出去的码就失效：可以选电脑名的地址，或让路由器给台式机固定 IP。</p>
+      {staleBase(base, current) ? (
+        <p class="rg-warn" role="alert">{base} 不是台式机现在的地址（现在是 {current.filter((u) => /\/\/\d/.test(u)).join("、") || "未知"}），按它打印的码扫不开。
+          {base === pub ? "请管理员到“管理后台 → 状态”改对外地址。" : "请换一个地址。"}</p>
+      ) : (
+        <p class="mut">同事的手机要连办公室 Wi-Fi 才能打开。台式机的 IP 变了，贴出去的码就失效：请让路由器给台式机固定 IP，管理员在“管理后台 → 状态”里把它设成对外地址。</p>
+      )}
       <div class="main">
         <span dangerouslySetInnerHTML={{ __html: qrSvg(qr, base + "/r", 5) }} />
         <div><div class="k">贴在办公室门口</div><h4>扫码登记</h4><p>车辆 · 印章 · 物资 · 加油 · 档案</p><code>{base}/r</code></div>

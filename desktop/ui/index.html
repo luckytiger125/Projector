@@ -108,13 +108,17 @@ $("save").onclick = async () => {
   $("save").disabled = true;
   setStatus("正在连接…");
   try {
-    await invoke("save_config", { serverUrl: $("url").value.trim(), serverMode: $("mode").checked, projectDir: $("dir").value.trim() });
+    const serverUrl = $("url").value.trim();
+    // 从列表里点选、地址没再改过的，把电脑名一起存下：以后台式机换了 IP，软件能按名字自己找回来
+    const serverName = picked && serverUrl.replace(/\/+$/, "") === picked.url ? picked.name : null;
+    await invoke("save_config", { serverUrl, serverName, serverMode: $("mode").checked, projectDir: $("dir").value.trim() });
     setStatus($("mode").checked ? "已保存，正在启动中心服务…" : "已保存，正在打开…");
   } catch (e) {
     setStatus(String(e), true);
     $("save").disabled = false;
   }
 };
+let picked = null;   // 在查找列表里点选的那台：{name, url}
 async function scan() {
   $("found").innerHTML = '<div class="hint">正在查找…</div>';
   try {
@@ -131,6 +135,7 @@ async function scan() {
       b.append(n, u);
       b.onclick = () => {
         $("url").value = s.url;
+        picked = s;
         $("found").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
       };
       $("found").appendChild(b);

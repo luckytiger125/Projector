@@ -10,6 +10,8 @@
   sessions_api.py 会话视图和接口
   auth_api.py     登录、账号、权限档位设置
   registry.py     扫码登记和登记看板；registry_io.py 是它的 Excel 导入导出和备份
+  status.py       局域网地址、对外地址、管理后台的系统状态
+  backup.py       数据库每日备份
 """
 import asyncio
 import json
@@ -20,7 +22,7 @@ import time
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -38,8 +40,9 @@ import sdk_runner
 import sections
 import sessions_api
 import skills_api
+import status
 import usage
-from store import BASE, DISCOVERY_PORT, FILE_ROOT, KB_ROOT, PORT, VERSION, current_user, db, find_claude, first_admin, hash_password
+from store import BASE, DISCOVERY_PORT, FILE_ROOT, KB_ROOT, PORT, VERSION, db, find_claude, first_admin, hash_password
 
 
 async def _sdk_idle_loop() -> None:
@@ -95,6 +98,7 @@ app.include_router(events.router)
 app.include_router(registry.router)
 app.include_router(registry_io.router)
 app.include_router(backup.router)
+app.include_router(status.router)
 
 kb.start_prune_thread()   # 文档缓存每 7 天清理一次，放后台线程，不拖慢启动
 try:
@@ -107,35 +111,6 @@ try:
     runner.recover_runs()   # 上次重启时还在跑的轮次：记一条中断消息；排队的消息等事件循环起来后再开始
 except Exception:
     usage.log_failure("-", "recover_runs")
-
-
-def lan_urls() -> list[str]:
-    """台式机在局域网里的地址，给手机扫码用。"""
-    ips = []
-    try:  # 找默认出口网卡的地址（不会真的发数据）
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("10.255.255.255", 1))
-        ips.append(s.getsockname()[0])
-        s.close()
-    except OSError:
-        pass
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = info[4][0]
-            if not ip.startswith(("127.", "169.254.")) and ip not in ips:
-                ips.append(ip)
-    except OSError:
-        pass
-    def rank(ip):  # 家里和公司常见的局域网网段排前面，代理软件的虚拟网卡（198.18.x）排最后
-        if ip.startswith(("192.168.", "10.")) or (ip.startswith("172.") and 16 <= int(ip.split(".")[1]) <= 31):
-            return 0
-        return 2 if ip.startswith(("198.18.", "198.19.")) else 1
-    return [f"http://{ip}:{PORT}" for ip in sorted(ips, key=rank)]
-
-
-@app.get("/api/lan")
-def lan(user: dict = Depends(current_user)):
-    return {"urls": lan_urls(), "host": f"http://{socket.gethostname()}:{PORT}"}
 
 
 @app.get("/manifest.webmanifest")
@@ -220,6 +195,10 @@ def main() -> None:
     claude_bin = find_claude()
     print(f"Projector 中心服务 v{VERSION}")
     print(f"  本机打开：http://localhost:{PORT}    其他电脑：http://{host}:{PORT}（或在桌面软件里自动查找）")
+    if urls := status.lan_urls():
+        print(f"  局域网地址：{'  '.join(urls)}")
+    for line in status.startup_lines():
+        print(line)
     if not first_admin():
         print(f"  还没有管理员：请在本机浏览器打开 http://localhost:{PORT} 创建")
     print(f"  工作目录 {FILE_ROOT}")

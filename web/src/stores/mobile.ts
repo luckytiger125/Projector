@@ -39,8 +39,10 @@ let seq = 0;
 async function load(): Promise<void> {
   const my = ++seq;
   try {
-    const lan = await api<{ urls: string[] }>("/api/lan");
-    const list = lan.urls.length ? lan.urls : [location.origin];
+    const lan = await api<{ urls: string[]; public_url?: string }>("/api/lan");
+    // 管理员设了对外地址就排第一个（台式机固定 IP 或路由器里的名字，换网后也不变）
+    const all = [...new Set([lan.public_url || "", ...lan.urls])].filter(Boolean);
+    const list = all.length ? all : [location.origin];
     qrcode = await loadQrcode();
     if (my !== seq) return;
     urls.value = list;

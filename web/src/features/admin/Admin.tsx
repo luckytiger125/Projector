@@ -1,4 +1,4 @@
-// 管理后台：盖在主界面上的一张册页，八个页签。网址 /admin/{tab}，数据在 stores/admin.ts。只有管理员能打开。
+// 管理后台：盖在主界面上的一张册页，九个页签。网址 /admin/{tab}，数据在 stores/admin.ts。只有管理员能打开。
 import type { SheetTab } from "../../components/Sheet";
 import { Sheet } from "../../components/Sheet";
 import { closeOverlay, overlayRoute, replace } from "../../router";
@@ -11,13 +11,14 @@ import { LibraryTab } from "./Library";
 import { ReviewTab } from "./Review";
 import { SectionsTab } from "./Sections";
 import { SettingsTab } from "./Settings";
+import { StatusTab } from "./Status";
 import { UsageTab } from "./Usage";
 import { UsersTab } from "./Users";
 import { Skeleton } from "../../components/Empty";
 
 const TABS: Array<[AdminTab, string]> = [
   ["users", "用户"], ["chats", "聊天记录"], ["library", "技能库"], ["review", "待审核"],
-  ["files", "文件记录"], ["usage", "用量"], ["sections", "分区"], ["settings", "设置"],
+  ["files", "文件记录"], ["usage", "用量"], ["sections", "分区"], ["settings", "设置"], ["status", "状态"],
 ];
 
 function Tab({ tab }: { tab: AdminTab }) {
@@ -29,6 +30,7 @@ function Tab({ tab }: { tab: AdminTab }) {
     case "usage": return <UsageTab />;
     case "sections": return <SectionsTab />;
     case "settings": return <SettingsTab />;
+    case "status": return <StatusTab />;
     default: return null;
   }
 }

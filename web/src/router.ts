@@ -4,7 +4,7 @@ import { computed, signal } from "@preact/signals";
 
 // ---------- 路由类型 ----------
 
-export const ADMIN_TABS = ["users", "chats", "library", "review", "files", "usage", "sections", "settings"] as const;
+export const ADMIN_TABS = ["users", "chats", "library", "review", "files", "usage", "sections", "settings", "status"] as const;
 export const KB_TABS = ["home", "notes", "graph"] as const;
 export const REG_TABS = ["home", "car", "sup", "fuel", "arc", "seal", "data"] as const;
 export type AdminTab = (typeof ADMIN_TABS)[number];

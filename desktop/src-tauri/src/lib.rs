@@ -38,6 +38,8 @@ const AUTOSTART_ARG: &str = "--autostart";
 #[serde(default)]
 struct Config {
     server_url: String,
+    /// 台式机的电脑名（自动发现回复里的 name）。保存的地址连不上时，靠它在局域网里找回换了 IP 的同一台台式机
+    server_name: String,
     server_mode: bool,
     project_dir: String,
 }
@@ -364,20 +366,109 @@ fn wait_for_port(url: &Url, timeout: Duration) {
     }
 }
 
-/// 窗口加载服务器网页；服务端模式下先等中心服务起来
+/// 窗口加载服务器网页；服务端模式下先等中心服务起来，否则先确认地址还能连上（连不上就按电脑名找回）
 fn open_server(app: &AppHandle) {
     let cfg = app.state::<AppState>().cfg.lock().unwrap().clone();
     let Ok(url) = Url::parse(&cfg.server_url) else { return show_setup(app) };
     allow_remote(app, &url);
     let app = app.clone();
     thread::spawn(move || {
-        if cfg.server_mode {
+        let url = if cfg.server_mode {
             wait_for_port(&url, Duration::from_secs(30));
-        }
+            url
+        } else {
+            locate_server(&app, &cfg, url)
+        };
         if let Some(w) = app.get_webview_window("main") {
             let _ = w.navigate(url);
         }
     });
+}
+
+/// 台式机换了 IP（换路由器、换 Wi-Fi、DHCP 分到新地址）时自动跟上：
+/// - 保存的地址能连上：直接用；还不知道电脑名的（老版本保存的配置），顺手在局域网里问一下记下来。
+/// - 连不上：在约 30 秒里反复广播查找（开机自启时网络可能还没好），找到**同名**的台式机就换成它的新地址、
+///   保存并弹通知；中途原地址恢复了也直接用。只认同名，不会自己连到别的台式机。都没有就照旧打开原地址（显示连不上）。
+fn locate_server(app: &AppHandle, cfg: &Config, url: Url) -> Url {
+    if reachable(&url, Duration::from_millis(1500)) {
+        if cfg.server_name.is_empty() {
+            if let Some(found) = discover(Duration::from_millis(1800)).into_iter().find(|f| same_server(&f.url, &url)) {
+                update_server(app, None, &found.name);
+            }
+        }
+        return url;
+    }
+    if cfg.server_name.is_empty() {
+        wait_for_port(&url, Duration::from_secs(10));
+        return url;
+    }
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < deadline {
+        let found = discover(Duration::from_millis(1800));
+        if let Some(new_url) = pick_by_name(&found, &cfg.server_name).and_then(|f| Url::parse(&f.url).ok()) {
+            if same_server(new_url.as_str(), &url) {
+                return url; // 原地址只是慢了一下
+            }
+            allow_remote(app, &new_url);
+            update_server(app, Some(&new_url), &cfg.server_name);
+            notify(app, "台式机换了地址", &format!("已自动改连 {}", origin(&new_url)));
+            return new_url;
+        }
+        if reachable(&url, Duration::from_millis(1500)) {
+            return url;
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
+    url
+}
+
+/// 改配置里的服务器地址和/或电脑名并保存
+fn update_server(app: &AppHandle, url: Option<&Url>, name: &str) {
+    let state = app.state::<AppState>();
+    let mut cfg = state.cfg.lock().unwrap();
+    if let Some(u) = url {
+        cfg.server_url = origin(u);
+    }
+    cfg.server_name = name.to_string();
+    if let Err(e) = store_config(app, &cfg) {
+        eprintln!("{e}");
+    }
+}
+
+fn notify(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+/// http://主机:端口（不带末尾斜杠），和设置页保存的格式一致
+fn origin(url: &Url) -> String {
+    url.origin().ascii_serialization()
+}
+
+/// 只连一次（每个解析出的地址各试一次），不重试
+fn reachable(url: &Url, timeout: Duration) -> bool {
+    let Some(host) = url.host_str() else { return false };
+    let port = url.port_or_known_default().unwrap_or(80);
+    (host, port).to_socket_addrs().map(|mut a| a.any(|a| TcpStream::connect_timeout(&a, timeout).is_ok())).unwrap_or(false)
+}
+
+/// 自动发现找到的地址（总是 http://IP:端口）和保存的地址是不是同一个服务：端口相同，主机相同或主机名解析到这个 IP
+fn same_server(found: &str, saved: &Url) -> bool {
+    let Ok(f) = Url::parse(found) else { return false };
+    if f.port_or_known_default() != saved.port_or_known_default() {
+        return false;
+    }
+    let (Some(fh), Some(sh)) = (f.host_str(), saved.host_str()) else { return false };
+    if fh.eq_ignore_ascii_case(sh) {
+        return true;
+    }
+    let port = saved.port_or_known_default().unwrap_or(80);
+    (sh, port).to_socket_addrs().map(|mut a| a.any(|a| a.ip().to_string() == fh)).unwrap_or(false)
+}
+
+/// 按电脑名挑（不分大小写）；同名的有好几个时（一台电脑多块网卡都回了）取第一个，也就是最先回复的
+fn pick_by_name<'a>(found: &'a [FoundServer], name: &str) -> Option<&'a FoundServer> {
+    found.iter().find(|f| f.name.eq_ignore_ascii_case(name) && !f.url.contains("localhost"))
 }
 
 fn show_window(app: &AppHandle) {
@@ -716,7 +807,7 @@ async fn sync_back(app: AppHandle, session_id: String, link_id: String, token: S
 
 // ---------- 设置页：局域网里自动查找中心服务 ----------
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct FoundServer {
     name: String,
     url: String,
@@ -725,45 +816,49 @@ struct FoundServer {
 
 #[tauri::command]
 async fn discover_servers() -> Result<Vec<FoundServer>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let sock = std::net::UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
-        sock.set_broadcast(true).map_err(|e| e.to_string())?;
-        sock.set_read_timeout(Some(Duration::from_millis(250))).map_err(|e| e.to_string())?;
-        let mut found: Vec<FoundServer> = Vec::new();
-        let deadline = Instant::now() + Duration::from_millis(1800);
-        let mut last_send = Instant::now() - Duration::from_secs(1);
-        let mut buf = [0u8; 1024];
-        while Instant::now() < deadline {
-            if last_send.elapsed() > Duration::from_millis(600) {
-                let _ = sock.send_to(b"PROJECTOR_DISCOVER", "255.255.255.255:8090");
-                let _ = sock.send_to(b"PROJECTOR_DISCOVER", "127.0.0.1:8090");
-                last_send = Instant::now();
-            }
-            let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
-            let Ok(v) = serde_json::from_slice::<serde_json::Value>(&buf[..n]) else { continue };
-            if v["app"] != "projector" {
-                continue;
-            }
-            let port = v["port"].as_u64().unwrap_or(8080);
-            let ip = from.ip();
-            let host = if ip.is_loopback() { "localhost".to_string() } else { ip.to_string() };
-            let url = format!("http://{host}:{port}");
-            let name = v["name"].as_str().unwrap_or("台式机").to_string();
-            // 本机既收到广播又收到 127.0.0.1 的回复时，只留 localhost
-            if found.iter().any(|f| f.url == url || (f.name == name && (host == "localhost" || f.url.contains("localhost")))) {
-                if host == "localhost" {
-                    if let Some(f) = found.iter_mut().find(|f| f.name == name) {
-                        f.url = url;
-                    }
-                }
-                continue;
-            }
-            found.push(FoundServer { name, url, version: v["version"].as_str().unwrap_or_default().to_string() });
+    tauri::async_runtime::spawn_blocking(|| discover(Duration::from_millis(1800)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// 广播询问局域网里的中心服务，等 window 这么久，收集回复
+fn discover(window: Duration) -> Vec<FoundServer> {
+    let mut found: Vec<FoundServer> = Vec::new();
+    let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") else { return found };
+    if sock.set_broadcast(true).is_err() || sock.set_read_timeout(Some(Duration::from_millis(250))).is_err() {
+        return found;
+    }
+    let deadline = Instant::now() + window;
+    let mut last_send = Instant::now() - Duration::from_secs(1);
+    let mut buf = [0u8; 1024];
+    while Instant::now() < deadline {
+        if last_send.elapsed() > Duration::from_millis(600) {
+            let _ = sock.send_to(b"PROJECTOR_DISCOVER", "255.255.255.255:8090");
+            let _ = sock.send_to(b"PROJECTOR_DISCOVER", "127.0.0.1:8090");
+            last_send = Instant::now();
         }
-        Ok(found)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+        let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+        let Ok(v) = serde_json::from_slice::<serde_json::Value>(&buf[..n]) else { continue };
+        if v["app"] != "projector" {
+            continue;
+        }
+        let port = v["port"].as_u64().unwrap_or(8080);
+        let ip = from.ip();
+        let host = if ip.is_loopback() { "localhost".to_string() } else { ip.to_string() };
+        let url = format!("http://{host}:{port}");
+        let name = v["name"].as_str().unwrap_or("台式机").to_string();
+        // 本机既收到广播又收到 127.0.0.1 的回复时，只留 localhost
+        if found.iter().any(|f| f.url == url || (f.name == name && (host == "localhost" || f.url.contains("localhost")))) {
+            if host == "localhost" {
+                if let Some(f) = found.iter_mut().find(|f| f.name == name) {
+                    f.url = url;
+                }
+            }
+            continue;
+        }
+        found.push(FoundServer { name, url, version: v["version"].as_str().unwrap_or_default().to_string() });
+    }
+    found
 }
 
 // ---------- 设置页调用的命令 ----------
@@ -774,7 +869,7 @@ fn get_config(state: tauri::State<AppState>) -> Config {
 }
 
 #[tauri::command]
-fn save_config(app: AppHandle, state: tauri::State<AppState>, server_url: String, server_mode: bool, project_dir: String) -> Result<(), String> {
+fn save_config(app: AppHandle, state: tauri::State<AppState>, server_url: String, server_name: Option<String>, server_mode: bool, project_dir: String) -> Result<(), String> {
     let server_url = server_url.trim().trim_end_matches('/').to_string();
     let url = Url::parse(&server_url).map_err(|_| "服务器地址格式不对，应该像 http://192.168.1.10:8080".to_string())?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
@@ -783,7 +878,15 @@ fn save_config(app: AppHandle, state: tauri::State<AppState>, server_url: String
     if server_mode {
         check_project_dir(&project_dir)?;
     }
-    let cfg = Config { server_url, server_mode, project_dir };
+    // 电脑名：从查找列表里点选的由设置页带过来；手填的地址没变就沿用，变了先清空，连上以后 locate_server 会自己问
+    let server_name = match server_name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) {
+        Some(n) => n,
+        None => {
+            let old = state.cfg.lock().unwrap().clone();
+            if old.server_url == server_url { old.server_name } else { String::new() }
+        }
+    };
+    let cfg = Config { server_url, server_name, server_mode, project_dir };
     store_config(&app, &cfg)?;
     *state.cfg.lock().unwrap() = cfg;
     apply_server_mode(&app, server_mode);
@@ -923,4 +1026,45 @@ pub fn run() {
                 stop_all(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn f(name: &str, url: &str) -> FoundServer {
+        FoundServer { name: name.into(), url: url.into(), version: String::new() }
+    }
+
+    #[test]
+    fn same_server_compares_host_and_port() {
+        let saved = Url::parse("http://192.168.112.1:8080").unwrap();
+        assert!(same_server("http://192.168.112.1:8080", &saved));
+        assert!(!same_server("http://192.168.112.254:8080", &saved));
+        assert!(!same_server("http://192.168.112.1:8081", &saved));
+        assert!(!same_server("不是网址", &saved));
+        // 保存的是主机名：解析到同一个 IP 也算
+        let by_name = Url::parse("http://localhost:8080").unwrap();
+        assert!(same_server("http://127.0.0.1:8080", &by_name));
+    }
+
+    #[test]
+    fn pick_by_name_only_matches_same_machine() {
+        let found = vec![f("OTHER-PC", "http://192.168.112.9:8080"), f("DESKTOP-A1", "http://192.168.112.254:8080")];
+        assert_eq!(pick_by_name(&found, "desktop-a1").map(|x| x.url.as_str()), Some("http://192.168.112.254:8080"));
+        assert!(pick_by_name(&found, "DESKTOP-B2").is_none());
+        assert!(pick_by_name(&[f("DESKTOP-A1", "http://localhost:8080")], "DESKTOP-A1").is_none());
+    }
+
+    #[test]
+    fn old_config_without_name_still_loads() {
+        let cfg: Config = serde_json::from_str(r#"{"server_url":"http://192.168.112.1:8080","server_mode":false,"project_dir":""}"#).unwrap();
+        assert_eq!(cfg.server_url, "http://192.168.112.1:8080");
+        assert!(cfg.server_name.is_empty());
+    }
+
+    #[test]
+    fn origin_has_no_trailing_slash() {
+        assert_eq!(origin(&Url::parse("http://192.168.112.254:8080/").unwrap()), "http://192.168.112.254:8080");
+    }
 }

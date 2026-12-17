@@ -35,6 +35,10 @@ jobs:
 
       - run: npm ci
 
+      # 地址自动找回等纯逻辑的单元测试
+      - run: cargo test --lib
+        working-directory: desktop/src-tauri
+
       - run: npx tauri build
 
       - uses: actions/upload-artifact@v4
