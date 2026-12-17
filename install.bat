@@ -35,8 +35,20 @@ if not exist .venv\Scripts\python.exe (
   %SYS_PY% -m venv .venv || (echo [×] 创建虚拟环境失败 & pause & exit /b 1)
 )
 echo 正在安装依赖 ...
-.venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt || (echo [×] 安装依赖失败，检查网络后重试 & pause & exit /b 1)
-echo [√] 依赖已安装
+rem 先按 requirements.lock 装锁定的版本，和开发、测试时用的完全一样，下载的文件还会核对哈希。
+rem 锁定文件不在、或者装不上（比如这台电脑的 Python 太新，锁定的版本还没有对应的安装包）时，
+rem 退回按 requirements.txt 装范围内的最新版本。
+set "REQ=requirements.txt"
+if exist requirements.lock (
+  .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.lock && set "REQ="
+)
+if defined REQ (
+  if exist requirements.lock echo [提示] 按锁定版本安装没成功，改为安装范围内的最新版本 ...
+  .venv\Scripts\python.exe -m pip install -q --disable-pip-version-check -r requirements.txt || (echo [×] 安装依赖失败，检查网络后重试 & pause & exit /b 1)
+  echo [√] 依赖已安装（范围内最新版本）
+) else (
+  echo [√] 依赖已安装（锁定版本）
+)
 
 rem 4. 生成 config.bat
 if exist config.bat (

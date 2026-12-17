@@ -43,7 +43,7 @@ def availability() -> str | None:
     try:
         _load_sdk()
     except ImportError:
-        return "没有安装 claude-agent-sdk（在服务目录下运行 pip install -r requirements-sdk.txt）"
+        return "没有安装 claude-agent-sdk（在服务目录下运行 pip install -r requirements-sdk.lock）"
     except Exception as e:
         return f"claude-agent-sdk 加载失败：{e}"
     return None

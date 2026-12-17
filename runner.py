@@ -12,9 +12,11 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 
+import backup
 import guard
 import versions
 import kb
+import registry_io
 import sections
 import sdk_runner
 import skills_api
@@ -176,7 +178,9 @@ def _deny_paths(owner: dict) -> list[Path]:
     """软隔离要保护的路径：聊天记录库、待审核的 skill、别人的工作区、各种缓存。"""
     paths = [DATA / "center.db", DATA / "center.db-wal", DATA / "center.db-shm", DATA / "internal_token.txt", DATA / "mcp", DATA / "skills" / "submissions", TRASH,
              kb.DOC_CACHE_DIR,   # 文档缓存：Claude 只能通过 read_document 读，不能直接碰缓存目录
-             DATA / "preview"]   # Office 转 PDF 的预览缓存
+             DATA / "preview",   # Office 转 PDF 的预览缓存
+             backup.BACKUP_DIR,  # 数据库备份：和 center.db 一样是所有人的聊天记录
+             registry_io.BACKUP_DIR]   # 扫码登记的台账备份：有姓名和登记记录
     for u in db("SELECT * FROM users WHERE id != ?", (owner["id"],)):
         paths += [user_ws_dir(u, create=False), DATA / "plugins" / str(u["id"])]
     return paths

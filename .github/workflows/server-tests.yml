@@ -7,6 +7,8 @@ on:
       - "**/*.py"
       - "tests/**"
       - "requirements*.txt"
+      - "requirements*.lock"
+      - "scripts/lock.sh"
       - "ruff.toml"
       - "web/**"
       - "static/**"
@@ -16,6 +18,8 @@ on:
       - "**/*.py"
       - "tests/**"
       - "requirements*.txt"
+      - "requirements*.lock"
+      - "scripts/lock.sh"
       - "ruff.toml"
       - "web/**"
       - "static/**"
@@ -48,6 +52,25 @@ jobs:
       # 规则见 ruff.toml：只查没用到的导入/变量、未定义的名字这类真问题，不管风格
       - run: ruff check --output-format github .
 
+  lock:
+    name: 依赖锁定文件和 requirements 一致
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # 固定 uv 版本：不同版本生成的文件格式可能不同，会误报
+      - run: python -m pip install "uv==0.13.17"
+      # 不加 --upgrade 时会保留已锁的版本，只有 requirements*.txt 改过而没重新锁时才会出现差异
+      - run: sh scripts/lock.sh
+      - name: 检查锁定文件没有变化
+        run: |
+          if ! git diff --exit-code -- requirements.lock requirements-sdk.lock; then
+            echo "::error::requirements*.txt 改过但没有重新生成锁定文件：运行 sh scripts/lock.sh 并提交"
+            exit 1
+          fi
+
   pytest:
     name: pytest（${{ matrix.os }} / Python ${{ matrix.python }}）
     runs-on: ${{ matrix.os }}
@@ -66,10 +89,13 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
-            requirements.txt
+            requirements.lock
             requirements-dev.txt
 
-      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      # 和台式机的 install.bat 一样按锁定版本装，测的就是实际部署的版本。
+      # 锁定文件带哈希，pip 会进入“全部核对哈希”模式，所以开发依赖要另起一次安装
+      - run: python -m pip install -r requirements.lock
+      - run: python -m pip install -r requirements-dev.txt
 
       # 测试通过 tests/conftest.py 里的环境变量自我隔离，不需要密钥或外部服务
       - run: python -m pytest -q

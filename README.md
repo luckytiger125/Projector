@@ -145,7 +145,7 @@
 
 **启用 `sdk`：**
 
-1. 装依赖（可选依赖，不装不影响 `cli`）：在服务文件夹里运行 `.venv\Scripts\pip install -r requirements-sdk.txt`。这个包自带一份约 300 MB 的 Claude Code，下载要等一会儿。
+1. 装依赖（可选依赖，不装不影响 `cli`）：在服务文件夹里运行 `.venv\Scripts\pip install -r requirements-sdk.lock`（锁定版本，和主程序的依赖不冲突；装不上时改用 `requirements-sdk.txt`）。这个包自带一份约 300 MB 的 Claude Code，下载要等一会儿。
 2. 台式机上的 Claude Code 必须是**原生的 `claude.exe`**（官方安装脚本 `irm https://claude.ai/install.ps1 | iex` 装出来的，在 `%USERPROFILE%\.local\bin\claude.exe`）。用 npm 装的是 `claude.cmd`，SDK 出于安全原因拒绝运行它；这种情况下服务会依次去找 `claude.exe`、SDK 自带的那一份，都没有就报错并提示怎么办。也可以在 `config.bat` 里把 `CLAUDE_BIN` 直接指到 `claude.exe`。
 3. 打开开关，二选一：
    - 在 `config.bat` 里加 `set "RUNNER_MODE=sdk"`，重启服务；
@@ -168,7 +168,7 @@
 
 **在 Windows 台式机上启用前的验证清单**（建议找一个测试账号，先用官方模型或 DeepSeek 各走一遍；每一项不对就切回 `cli` 并把 `data/logs/claude_<会话id>.log` 留下）：
 
-1. `pip install -r requirements-sdk.txt` 能装上；启动时打印“运行方式：sdk（常驻会话）”且后面没有“不可用”。
+1. `pip install -r requirements-sdk.lock` 能装上；启动时打印“运行方式：sdk（常驻会话）”且后面没有“不可用”。
 2. 发第一条消息能正常回答；同一会话再发一条，明显比第一条起得快。
 3. 回答是逐字出来的，思考和工具步骤显示正常，中文不乱码。
 4. 标准档：让 Claude 删一个测试文件（`rm`），弹出确认卡片；分别试同意、拒绝各一次。
@@ -194,6 +194,8 @@
 6. 在台式机本机的浏览器打开 `http://localhost:8080`，**创建管理员账号**（只能在本机创建）。然后在“⚙ 管理 → 用户”里给同事建账号。
 7. 台式机 `~/.claude/skills` 里原有的 skill 会对所有人生效。到“⚙ 管理 → 技能库”里一键导入技能库，再把原文件夹里的移走，之后就按分配生效。
 8. 忘了管理员密码：在项目文件夹里运行 `.venv\Scripts\python server.py reset-password 用户名`，按提示输入两遍新密码（输入时不显示）。
+
+从 v0.10 升级到 v0.10.1：覆盖文件后**重新双击 `install.bat`**（改为按 `requirements.lock` 装锁定版本的依赖），再启动。新增数据库每日自动备份，见“数据库备份”一节；不需要别的操作。
 
 从 v0.9 升级到 v0.10：只改了网页端，覆盖文件后重启即可。新增深色模式（个人菜单或左侧竖栏底部切换）、新会话起始页、文件库宽屏时停在右侧；主入口移到了左侧竖栏。
 
@@ -275,7 +277,8 @@ npm run build    # 构建到 ../static/app
 ```bash
 python -m venv .venv
 # Windows：.venv\Scripts\activate        macOS / Linux：source .venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
+pip install -r requirements.lock
+pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
@@ -291,8 +294,40 @@ python -m pytest -q
   - 回收站里过了 30 天的文件、过期的登录记录；
   - Office 预览缓存（`data/preview`）：30 天没用过的删掉，总量超过 2 GB 时从最久没用的删起；
   - 日志（`data/logs`）：已删除会话的 `claude_<会话id>.log` 删掉，单个日志超过 5 MB 时只留最后 1 MB；
-  - “管理后台 → 文件记录”只留最近 5 万条。
+  - “管理后台 → 文件记录”只留最近 5 万条；
+  - 数据库备份：离上次满 23 小时就备份一份，见下面“数据库备份”。
 - 删会话、删用户时，对应的日志和 `data/mcp` 里的配置文件一起删；用量统计保留。
+
+## 数据库备份
+
+`data\center.db` 里是所有人的账号、聊天记录、用量、分区、扫码登记的台账和记录。服务每天自动备份一份到 `data\backups\center-日期-时间.db`，留最近 14 份。
+
+- **怎么备份的**：自动清理每 6 小时检查一次，离上次备份满 23 小时就备份（服务启动一分钟后那次检查也会补上停机期间漏掉的）。用的是 SQLite 的在线备份，服务照常用，不用停；备份完会检查文件是否完好，坏的不留。
+- **放到别的盘**：备份和数据库在同一块盘上，盘坏了会一起丢。在 `config.bat` 里加 `set "DB_BACKUP_DIR=E:\Projector备份"` 就能放到别的盘或 U 盘、NAS 上；`set "DB_BACKUP_KEEP=30"` 改保留份数。
+- **立即备份 / 查看**（管理员）：`POST /api/admin/backups` 立即备份一份，`GET /api/admin/backups` 列出现有备份和最近一次的时间。出错写在 `data\logs\usage.log`。
+- **Claude 读不到备份**：备份目录和 `center.db` 一样在软隔离的禁止名单里（扫码登记导入时的台账备份 `data\registry_backups` 也是）。
+- **不包括**：文件库、工作区、知识库（都在 D 盘，按普通文件夹备份）和技能库（`data\skills`）。
+
+**恢复**（会丢掉这份备份之后的所有记录，先想清楚要恢复到哪一份）：
+
+1. 停服务：关掉 `start.bat` 的窗口，或在桌面软件托盘里关掉“服务端模式”。
+2. 把 `data` 里现在的 `center.db`、`center.db-wal`、`center.db-shm` 三个文件**移到别处留底**，不要直接删。
+3. 把要恢复的那份 `data\backups\center-….db` 复制到 `data` 里，改名为 `center.db`。
+4. 启动服务，登录看看记录是不是恢复到了那个时间点。
+
+## 依赖版本
+
+服务端的 Python 依赖有两层：
+
+- `requirements.txt`：允许的版本范围（上限卡在下一个大版本之前）。
+- `requirements.lock`：从范围里选定的确切版本，带下载文件的哈希。`install.bat` 和 CI 都按它装，所以台式机上跑的就是测试过的那一套；锁定版本装不上时（比如台式机的 Python 太新），`install.bat` 会退回按范围装最新版。`requirements-sdk.lock` 是加上 sdk 运行方式的那一套。
+
+改了 `requirements*.txt`、或者想把依赖升到范围内的最新版，用 [uv](https://docs.astral.sh/uv/) 重新生成锁定文件，跑一遍测试再提交（CI 会检查锁定文件和 `requirements*.txt` 对得上）：
+
+```bash
+sh scripts/lock.sh            # 只补上新增或改了范围的包
+sh scripts/lock.sh --upgrade  # 全部升到范围内的最新版
+```
 
 ## 已知限制
 

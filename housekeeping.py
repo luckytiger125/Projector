@@ -8,10 +8,12 @@
   - 文件操作记录：只留最近 5 万条
   - data/mcp 里每个会话的配置（提示词、权限、隔离策略、工具服务）：每轮开始都会重写，
     会话删了就删，其余 7 天没动过的也删（正在跑的不动）
+  - 数据库备份：离上次满 23 小时就备份一份，留最近 14 份（见 backup.py）
 """
 import time
 from pathlib import Path
 
+import backup
 import files_api
 import store
 import usage
@@ -126,7 +128,7 @@ def run_all(running: set[str] | None = None) -> dict:
     out = {}
     for name, job in (("trash", files_api.purge_trash), ("tokens", store.purge_tokens), ("preview", prune_preview),
                       ("logs", lambda: prune_logs(running)), ("file_ops", prune_file_ops),
-                      ("mcp", lambda: prune_mcp(running))):
+                      ("mcp", lambda: prune_mcp(running)), ("backup", backup.run_if_due)):
         try:
             out[name] = job()
         except Exception:

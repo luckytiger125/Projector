@@ -26,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 
 import approvals
 import auth_api
+import backup
 import events
 import files_api
 import housekeeping
@@ -93,6 +94,7 @@ app.include_router(approvals.router)
 app.include_router(events.router)
 app.include_router(registry.router)
 app.include_router(registry_io.router)
+app.include_router(backup.router)
 
 kb.start_prune_thread()   # 文档缓存每 7 天清理一次，放后台线程，不拖慢启动
 try:

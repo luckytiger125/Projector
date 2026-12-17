@@ -1,2 +1,4 @@
 pytest>=8,<10
 ruff>=0.8,<1
+# 测试客户端（fastapi 的 TestClient）：新版 starlette 要求用 httpx2，没装会报弃用警告。只支持 3.11 以上，3.10 上照旧用 httpx
+httpx2>=2.18,<3 ; python_version >= "3.11"
